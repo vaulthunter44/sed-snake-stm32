@@ -47,7 +47,7 @@ Se hace a mano en STM32CubeIDE (en el laboratorio o en un ordenador que lo tenga
 - Crear: la carpeta `Snake/` entera (`.project`, `.cproject`, `.mxproject`, `Snake.ioc`, `Core/`, `Drivers/`, `Startup` y los `.ld`)
 
 **Interfaces:**
-- Produce: `hspi1` (en `spi.c/h`), `hi2c1` (en `i2c.c/h`), `htim2` y `htim3` (en `tim.c/h`) y
+- Produce: `hspi1` y `hspi2` (en `spi.c/h`), `htim2` y `htim3` (en `tim.c/h`) y
   las etiquetas de los pines en `main.h`, todo según la sección 4.0 del diseño.
 
 - [ ] **Paso 1: crear el proyecto.** *File → New → STM32 Project → Board Selector*:
@@ -56,11 +56,12 @@ Se hace a mano en STM32CubeIDE (en el laboratorio o en un ordenador que lo tenga
 - [ ] **Paso 2: configurar el `.ioc`** con la tabla de la sección 4.0:
   - PE7 a PE10: *GPIO_EXTI*, *External Interrupt Mode with Falling edge trigger detection*, *Pull-up*.
   - PA0: *GPIO_EXTI0*, flanco de subida, *No pull-up and no pull-down*.
-  - PD12 a PD15 y PE3: *GPIO_Output*; PE3 con *Output level High*.
+  - PD12 a PD15, PE3, PD8, PD9 y PD10: *GPIO_Output*; PE3, PD8 y PD10 con *Output level High*.
   - Las etiquetas (clic derecho → *Enter User Label*): `BTN_J1_IZQ`, `BTN_J1_DER`, `BTN_J2_IZQ`,
-    `BTN_J2_DER`, `BTN_INICIO`, `LED_VERDE`, `LED_NARANJA`, `LED_ROJO`, `LED_AZUL` y `ACEL_CS`.
+    `BTN_J2_DER`, `BTN_INICIO`, `LED_VERDE`, `LED_NARANJA`, `LED_ROJO`, `LED_AZUL`, `ACEL_CS`,
+    `TFT_CS`, `TFT_DC` y `TFT_RST`.
   - SPI1: *Full-Duplex Master*, *Prescaler* 16, *CPOL Low*, *CPHA 1 Edge*, *NSS* por software (*Disable*).
-  - I2C1: *I2C*, *Fast Mode*, 400 kHz, con SCL en PB6 y SDA en **PB9**.
+  - SPI2: *Transmit Only Master*, *Prescaler* 4, *CPOL Low*, *CPHA 1 Edge*, *NSS* por software, con SCK en PB13 y MOSI en PB15.
   - TIM2: *Internal Clock*, *Prescaler* `84-1` y *Counter Period* `4294967295`.
   - TIM3: *Internal Clock*, *Prescaler* `8400-1` y *Counter Period* `9999`, con *TIM3 global interrupt* en el NVIC.
   - NVIC: *EXTI line0*, *EXTI line[9:5]* y *EXTI line[15:10]*.
@@ -112,19 +113,14 @@ Casos, en este orden (cada número es el `ahora_ms` de una llamada a `antirrebot
 - `independientes`: `c` de 40 ms y `d` de 150 ms. `c` con 5 → 1, `d` con 100 → 1, `c` con 60 → 1,
   `d` con 200 → 0 y `d` con 250 → 1.
 
-- [ ] **Paso 2: ejecutarla y ver que falla**
+- [ ] **Paso 2: escribir `antirrebote.c`** con la cabecera de la sección 4.1.
 
-Ejecuta: `bash sim/run.sh antirrebote`
-Resultado esperado: error, porque todavía no existe `antirrebote.c`.
-
-- [ ] **Paso 3: escribir `antirrebote.c`** con la cabecera de la sección 4.1.
-
-- [ ] **Paso 4: ejecutarla y ver que pasa**
+- [ ] **Paso 3: ejecutarla y ver que pasa**
 
 Ejecuta: `bash sim/run.sh antirrebote`
 Resultado esperado: `ANTIRREBOTE: todas las pruebas OK`.
 
-- [ ] **Paso 5: commit**
+- [ ] **Paso 4: commit**
 
 ```bash
 git add Snake/Core/Inc/antirrebote.h Snake/Core/Src/antirrebote.c sim/test_antirrebote.c
@@ -132,19 +128,19 @@ git commit -m "Añade el antirrebote por software con su prueba"
 git pull --rebase && git push
 ```
 
-- [ ] **Paso 6: escribir `entradas.c`** con la cabecera de la sección 4.2. Usa una tabla de
+- [ ] **Paso 5: escribir `entradas.c`** con la cabecera de la sección 4.2. Usa una tabla de
   botones `{pin, jugador, giro}` y un `antirrebote_t` por botón, para no repetir código.
   `HAL_GPIO_EXTI_Callback` mira qué pin ha saltado, pasa por su antirrebote y guarda el giro o
   el inicio en variables `volatile`. Las funciones `entradas_coger_*` los leen y borran con las
   interrupciones desactivadas.
 
-- [ ] **Paso 7: probar en la placa** con un cambio **temporal** en `main.c`: en el `while (1)`,
+- [ ] **Paso 6: probar en la placa** con un cambio **temporal** en `main.c`: en el `while (1)`,
   cada giro cambia un LED (J1 izquierda → verde, J1 derecha → naranja, J2 izquierda → rojo,
   J2 derecha → azul) y el azul los apaga todos. Resultado esperado: cada pulsación cambia su LED
   **una sola vez** (sin rebotes), aunque se mantenga pulsado, y el azul no hace nada al soltarlo.
   Después, deja `main.c` como estaba.
 
-- [ ] **Paso 8: commit**
+- [ ] **Paso 7: commit**
 
 ```bash
 git add Snake/Core/Inc/entradas.h Snake/Core/Src/entradas.c
@@ -182,22 +178,17 @@ El estado se escribe como (estado, victorias J1-J2). Casos, en este orden:
 - `gana_j2`: tres rondas, J2, J1 y J2 (inicio, resultado y fin) → después del tercer resultado,
   (FIN_RONDA, 1-2); fin → (FIN_PARTIDA, 1-2).
 
-- [ ] **Paso 2: ejecutarla y ver que falla**
-
-Ejecuta: `bash sim/run.sh fsm`
-Resultado esperado: error, porque todavía no existe `fsm.c`.
-
-- [ ] **Paso 3: escribir `fsm.c`**
+- [ ] **Paso 2: escribir `fsm.c`**
 
 Usa la cabecera y la tabla de la sección 4.3. Cada función mira el estado actual con un `switch`
 (o un `if`), y no hace nada si el evento no toca en ese estado.
 
-- [ ] **Paso 4: ejecutarla y ver que pasa**
+- [ ] **Paso 3: ejecutarla y ver que pasa**
 
 Ejecuta: `bash sim/run.sh fsm`
 Resultado esperado: `FSM: todas las pruebas OK`.
 
-- [ ] **Paso 5: commit**
+- [ ] **Paso 4: commit**
 
 ```bash
 git add Snake/Core/Inc/fsm.h Snake/Core/Src/fsm.c sim/test_fsm.c
@@ -223,7 +214,7 @@ Empieza cuando estén en `main` los módulos de Paula (`snake`) y de Iker (`pant
 - [ ] **Paso 1: escribir `juego.c`** siguiendo la sección 4.4:
   - `temporizador_ms(ms)` con TIM3 monoestable (10 ticks por ms) y `flag_timeout` desde
     `HAL_TIM_PeriodElapsedCallback`, como en la P4.
-  - Arranque: TIM2 en marcha, `pantalla_init`, `acel_init` (si da 0, el J1 solo usa botones),
+  - Arranque: TIM2 en marcha, `pantalla_init` (tarda un poco más de un segundo), `acel_init` (si da 0, el J1 solo usa botones),
     `inclinacion_init(&det, ACEL_UMBRAL_ALTO, ACEL_UMBRAL_BAJO)`, `entradas_init`, `fsm_init` y entrar en ESPERA.
   - Bucle con un `switch` sobre `f.estado`:
     - ESPERA: si `entradas_coger_inicio()`, la semilla `srand` con el contador de TIM2 (solo la
@@ -234,7 +225,7 @@ Empieza cuando estén en `main` los módulos de Paula (`snake`) y de Iker (`pant
     - FIN_PARTIDA: 8 cambios de los LEDs cada 150 ms y después `fsm_fin_animacion`.
   - Cada vez que se entra en ESPERA: `snake_reiniciar`, `snake_poner_comida(&g, rand())` y `entradas_borrar`.
   - Rellenar `pantalla_info_t` y los LEDs con la tabla de la sección 4.4, y llamar a
-    `pantalla_dibujar` solo cuando algo haya cambiado.
+    `pantalla_dibujar` en cada vuelta del bucle (solo envía lo que cambia).
 - [ ] **Paso 2: llamarlo desde `main.c`.** `#include "juego.h"` en `USER CODE BEGIN Includes`, y
   `juego_run();` en `USER CODE BEGIN 2`. Quita el parpadeo de la tarea 0.
 - [ ] **Paso 3: compilar** en STM32CubeIDE. Resultado esperado: sin errores ni avisos.

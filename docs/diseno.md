@@ -14,8 +14,9 @@ El plan de cada uno está en `docs/plan_erick.md`, `docs/plan_iker.md` y `docs/p
 
 ## 1. Qué hace el juego
 
-- Se juega en una **pantalla OLED de 128 × 64** (controlador SSD1306, por I2C). Arriba hay
-  una línea de **marcador**, y debajo el **tablero**, de 32 × 13 casillas de 4 × 4 píxeles.
+- Se juega en una **pantalla TFT a color de 2,8"** (320 × 240 píxeles en horizontal,
+  controlador ILI9341, por SPI). Arriba va el **marcador**, en el centro el **tablero**, de
+  32 × 13 casillas de 10 × 10 píxeles, y abajo una zona para los **carteles**.
 - Hay dos serpientes que avanzan **a la vez**, un paso en cada periodo del juego (200 ms).
   J1 empieza a la izquierda mirando a la derecha, y J2 a la derecha mirando a la izquierda.
 - Cada jugador tiene **dos botones**: girar a la izquierda y girar a la derecha, respecto a la
@@ -30,33 +31,30 @@ El plan de cada uno está en `docs/plan_erick.md`, `docs/plan_iker.md` y `docs/p
 - El **botón azul** (B1) empieza cada ronda. El botón negro (RESET) reinicia todo.
 
 ```
- x:  0   4                                              127
- y=0     J1 03  1-0  J2 01        <- marcador (Font_7x10, desde x = 4)
- y=10 ──────────────────────────  <- línea blanca
- y=12 ┌─────────────────────────┐
-      │ ■■■               +     │  <- tablero: 32 x 13 casillas
-      │          □□□            │     (y = 12 .. 63)
- y=63 └─────────────────────────┘
+ y = 0..27     J1 03            1-0            J2 01    <- marcador (Font_11x18)
+ y = 28..29   ═══════════════════════════════════════   <- línea blanca (pared de arriba)
+ y = 34..163   ■■□                    ■                 <- tablero: 32 x 13 casillas
+                              ■■■□                         de 10 x 10 píxeles
+ y = 166..167 ═══════════════════════════════════════   <- línea blanca (pared de abajo)
+ y = 172..239            PULSA EL AZUL                  <- carteles (Font_16x26)
 ```
 
-Las casillas se dibujan con 3 × 3 píxeles (el cuarto queda apagado para que se distingan):
-
-```
- J1 (relleno)   J2 (hueco)   comida (cruz)
-     ###            ###           .#.
-     ###            #.#           ###
-     ###            ###           .#.
-```
+Cada casilla ocupada es un cuadrado de 8 × 8 píxeles de su color (queda un píxel libre
+alrededor para que se distingan): **J1 verde**, **J2 cian**, las **cabezas blancas** y la
+**comida roja**.
 
 ## 2. Convenciones comunes (todos los ficheros)
 
 - **Placa:** STM32F407G-DISC1, a **168 MHz** con el cristal HSE de 8 MHz. Los temporizadores
   TIM2 y TIM3 cuentan a 84 MHz.
 - **Ficheros:** cada módulo es `Snake/Core/Src/<modulo>.c` + `Snake/Core/Inc/<modulo>.h`.
-  Las cabeceras de la sección 4 se copian **tal cual**.
+  Las cabeceras de la sección 4 se copian **tal cual**, dentro de una guarda de inclusión
+  (`#ifndef SNAKE_H` / `#define SNAKE_H` al principio y `#endif` al final), que en la sección 4
+  no se escribe para que se lea mejor. Hace falta porque `pantalla.h` incluye `snake.h`, y
+  `juego.c` incluye las dos.
 - **Módulos sin HAL:** `snake`, `pantalla`, `inclinacion`, `antirrebote` y `fsm` **no incluyen
   `main.h` ni nada de la HAL**. Así se prueban en el ordenador con `bash sim/run.sh <modulo>`
-  (sección 5). La `pantalla` solo llama a las funciones `SSD1306_*` de la sección 4.6.
+  (sección 5). La `pantalla` solo llama a las funciones `ILI9341_*` de la sección 4.6.
 - **Módulos con HAL:** `entradas`, `acel` y `juego`. Se prueban en la placa.
 - **Coordenadas del tablero:** `x` de 0 a 31 (0 = izquierda) e `y` de 0 a 12 (0 = arriba).
 - **Direcciones:** `0` = este (x+1), `1` = sur (y+1), `2` = oeste (x-1) y `3` = norte (y-1).
@@ -85,7 +83,7 @@ Las casillas se dibujan con 3 × 3 píxeles (el cuarto queda apagado para que se
                                               SNAKE      FSM ──► LEDs PD12..PD15
                                                 │         │
                                                 ▼         ▼
-                                              PANTALLA ─I2C1─► OLED SSD1306
+                                              PANTALLA ─SPI2─► TFT ILI9341
 ```
 
 | Dato | Sale de | Entra en |
@@ -105,7 +103,7 @@ Las casillas se dibujan con 3 × 3 píxeles (el cuarto queda apagado para que se
 
 Proyecto de STM32CubeIDE creado desde el **Board Selector** con la `STM32F407G-DISC1`. Las
 funciones de inicialización las genera CubeIDE, con un par `.c/.h` por periférico (`gpio.c`,
-`spi.c`, `i2c.c`, `tim.c`). Cada pin lleva su **etiqueta** (*User Label*), y CubeIDE genera
+`spi.c` y `tim.c`). Cada pin lleva su **etiqueta** (*User Label*), y CubeIDE genera
 en `main.h` las constantes `<ETIQUETA>_Pin` y `<ETIQUETA>_GPIO_Port`, que usan los demás.
 
 | Uso | Pin | Configuración | Etiqueta |
@@ -121,16 +119,21 @@ en `main.h` las constantes `<ETIQUETA>_Pin` y `<ETIQUETA>_GPIO_Port`, que usan l
 | LED azul (LD6) | PD15 | salida | `LED_AZUL` |
 | CS del acelerómetro | PE3 | salida, nivel inicial **alto** | `ACEL_CS` |
 | SPI1 (acelerómetro) | PA5 SCK, PA6 MISO, PA7 MOSI | maestro full-duplex, 8 bits, preescalado 16 (5,25 MHz), CPOL bajo, CPHA 1.er flanco, NSS por software | — |
-| I2C1 (OLED) | PB6 SCL, PB9 SDA | *Fast mode*, 400 kHz | — |
+| SPI2 (pantalla) | PB13 SCK, PB15 MOSI | *Transmit Only Master*, 8 bits, preescalado 4 (10,5 MHz), CPOL bajo, CPHA 1.er flanco, NSS por software | — |
+| CS de la pantalla | PD8 | salida, nivel inicial **alto** | `TFT_CS` |
+| DC de la pantalla | PD9 | salida | `TFT_DC` |
+| RESET de la pantalla | PD10 | salida, nivel inicial **alto** | `TFT_RST` |
 | TIM2 (cronómetro) | — | reloj interno, preescalado 84-1 (1 µs), periodo 0xFFFFFFFF, sin interrupción | — |
 | TIM3 (periodo del juego) | — | reloj interno, preescalado 8400-1 (0,1 ms), periodo 9999, **interrupción activada** | — |
 
 - NVIC: se activan *EXTI line0*, *EXTI line[9:5]*, *EXTI line[15:10]* y *TIM3 global interrupt*.
-- Los cuatro pulsadores externos van entre su pin y GND. La OLED va a 3V, GND, PB6 (SCL) y PB9 (SDA).
+- Los cuatro pulsadores externos van entre su pin y GND.
+- La pantalla: VCC a 5V, GND, CS a PD8, RESET a PD10, DC/RS a PD9, SDI (MOSI) a PB15, SCK a
+  PB13 y LED (luz de fondo) a 3V. SDO y los pines `T_*` (táctil) no se conectan.
 - En `Core/Inc/stm32f4xx_hal_conf.h`, `HSE_VALUE` tiene que valer `8000000` (en la P4 salía 25 MHz
   y todos los tiempos iban mal).
 - Nombres que el proyecto base **no** puede usar, porque son de los módulos:
-  `snake`, `pantalla`, `ssd1306`, `fonts`, `inclinacion`, `acel`, `antirrebote`, `entradas`, `fsm` y `juego`.
+  `snake`, `pantalla`, `ili9341`, `fonts`, `inclinacion`, `acel`, `antirrebote`, `entradas`, `fsm` y `juego`.
 
 ### 4.1 ANTIRREBOTE (Erick) · `antirrebote.c/h` · sin HAL
 
@@ -207,8 +210,9 @@ void juego_run(void);   /* bucle del juego; no retorna. Se llama desde main.c */
 - Cada vez que se entra en ESPERA: `snake_reiniciar`, `snake_poner_comida(rand())` y `entradas_borrar`.
 - En cada paso: coge los giros de `entradas`, llama a `snake_girar` y `snake_paso`, y pasa el
   resultado a `fsm_resultado`.
-- Rellena `pantalla_info_t` según el estado y redibuja **solo cuando algo cambia**, porque un
-  dibujo completo tarda unos 25 ms por I2C:
+- Al arrancar llama a `pantalla_init()`. Después, rellena `pantalla_info_t` según el estado y
+  llama a `pantalla_dibujar` en **cada vuelta del bucle**: la pantalla solo envía lo que ha
+  cambiado, así que si no ha cambiado nada no envía nada.
 
 | Estado | `mensaje` | `tablero_visible` | LEDs |
 |---|---|---|---|
@@ -291,8 +295,17 @@ void  snake_poner_comida(snake_t *g, uint32_t rnd);
 #include <stdint.h>
 #include "snake.h"
 
-#define CELDA    4    /* pixeles de lado de una casilla              */
-#define TAB_Y0  12    /* fila de pixeles donde empieza el tablero    */
+#define CELDA        10     /* pixeles de lado de una casilla           */
+#define TAB_Y0       34     /* fila de pixeles donde empieza el tablero  */
+#define CARTEL_Y0   172     /* fila donde empieza la zona de carteles    */
+
+#define COLOR_FONDO   0x0000  /* colores en RGB565: negro    */
+#define COLOR_LINEA   0xFFFF  /* blanco                      */
+#define COLOR_J1      0x07E0  /* verde                       */
+#define COLOR_J2      0x07FF  /* cian                        */
+#define COLOR_CABEZA  0xFFFF  /* blanco                      */
+#define COLOR_COMIDA  0xF800  /* rojo                        */
+#define COLOR_CARTEL  0xFFE0  /* amarillo                    */
 
 typedef enum {
   MSG_NINGUNO, MSG_PULSA, MSG_GANA_J1, MSG_GANA_J2, MSG_EMPATE,
@@ -303,41 +316,52 @@ typedef struct {
   uint8_t   victorias[2];     /* rondas ganadas por J1 y J2                 */
   uint8_t   tablero_visible;  /* 0: tablero apagado (parpadeo fin de ronda) */
   uint8_t   comida_visible;   /* 0: la comida no se dibuja (parpadeo)       */
-  mensaje_t mensaje;          /* cartel en el centro, o MSG_NINGUNO         */
+  mensaje_t mensaje;          /* cartel de abajo, o MSG_NINGUNO             */
 } pantalla_info_t;
 
-uint8_t pantalla_init(void);  /* 1 si la OLED responde por I2C */
-void    pantalla_dibujar(const snake_t *g, const pantalla_info_t *info);
+void pantalla_init(void);
+void pantalla_dibujar(const snake_t *g, const pantalla_info_t *info);
 ```
-- Usa la **librería SSD1306 de los ejemplos de clase** (`ssd1306.c/h` y `fonts.c/h`, del
-  proyecto `abg_oled`), sin cambios. La librería dibuja en un búfer en RAM, y
-  `SSD1306_UpdateScreen()` lo envía entero por I2C1 (`hi2c1`, dirección `0x78`).
-- `pantalla.c` **solo** puede llamar a `SSD1306_Init`, `SSD1306_Fill`, `SSD1306_DrawPixel`,
-  `SSD1306_GotoXY`, `SSD1306_Puts` (con `Font_7x10`) y `SSD1306_UpdateScreen`. Las líneas y
-  los recuadros se hacen con `SSD1306_DrawPixel`.
-- **`pantalla_init`:** `SSD1306_Init()`, pantalla en negro y `SSD1306_UpdateScreen()`. Devuelve lo que devolvió `SSD1306_Init()`.
+- Usa la librería **ILI9341 de afiskon** (`github.com/afiskon/stm32-ili9341`, licencia MIT):
+  `ili9341.c/h` y `fonts.c/h`. En `ili9341.h` solo se cambia el bloque *Redefine if
+  necessary* (`hspi2`, los pines PD10, PD8 y PD9 y la orientación horizontal de 320 × 240), y
+  se añade `#include "main.h"` para que la cabecera tenga los tipos de la HAL.
+- `pantalla.c` **solo** puede llamar a `ILI9341_Init`, `ILI9341_FillScreen`,
+  `ILI9341_FillRectangle` y `ILI9341_WriteString` (con `Font_11x18` y `Font_16x26`).
+- **Dibujo incremental.** No cabe una imagen entera en la RAM (sección 7), así que `pantalla.c`
+  recuerda **qué ha pintado** (el contenido de cada casilla, los tres textos del marcador y el
+  cartel) y en cada llamada solo envía lo que ha cambiado. Si nada ha cambiado, no llama a la librería.
+- **`pantalla_init`:** `ILI9341_Init()`, `ILI9341_FillScreen(COLOR_FONDO)` y las dos líneas
+  blancas: `FillRectangle(0, 28, 320, 2)` y `FillRectangle(0, 166, 320, 2)`. Después olvida
+  lo pintado: todas las casillas vacías, ningún texto del marcador y ningún cartel.
 - **`pantalla_dibujar`**, en este orden:
-  1. `SSD1306_Fill(SSD1306_COLOR_BLACK)`.
-  2. **Marcador:** el texto `"J1 %02u  %u-%u  J2 %02u"` (puntos de J1, victorias de J1, victorias
-     de J2 y puntos de J2), con los puntos limitados a 99. Va en `GotoXY(4, 0)` y en blanco.
-     Ejemplo: `"J1 03  1-0  J2 01"`.
-  3. **Línea:** píxeles blancos en `y = 10`, de `x = 0` a `127`.
-  4. Si `tablero_visible`: cada casilla ocupada y, si hay comida y `comida_visible`, la comida.
-     La casilla (x, y) empieza en el píxel (`CELDA·x`, `TAB_Y0 + CELDA·y`) y usa 3 × 3 píxeles.
-     J1 es el cuadrado relleno (9 píxeles), J2 el cuadrado hueco (los 8 del borde) y la comida
-     la cruz (los 5 del centro y sus 4 vecinos), como en el dibujo de la sección 1.
-  5. Si `mensaje` no es `MSG_NINGUNO`: un **cartel** en el rectángulo x = 14..113, y = 26..49.
-     Por dentro va en negro y el borde de un píxel en blanco. El texto va en blanco con
-     `Font_7x10`, en `GotoXY(64 - (largo · 7) / 2, 33)`, con división entera:
+  1. **Casillas.** El contenido de la casilla (x, y) es: vacía si `tablero_visible = 0`; si no,
+     **cabeza** si es la cabeza de la serpiente que la ocupa (el segmento 0), **J1** o **J2**
+     según `occ`, **comida** si es la comida y `comida_visible`, y vacía en otro caso. Cada
+     casilla cuyo contenido ha cambiado se pinta con **un solo**
+     `ILI9341_FillRectangle(CELDA·x + 1, TAB_Y0 + CELDA·y + 1, 8, 8, color)`, con
+     `COLOR_FONDO`, `COLOR_J1`, `COLOR_J2`, `COLOR_CABEZA` o `COLOR_COMIDA`.
+  2. **Marcador**, con `Font_11x18` en `y = 4` y fondo `COLOR_FONDO`. Son tres textos, y cada
+     uno se escribe solo si ha cambiado desde la última vez:
+
+     | Texto | x | Color |
+     |---|---|---|
+     | `"J1 %02u"` con los puntos de J1 (como mucho 99) | 4 | `COLOR_J1` |
+     | `"%u-%u"` con las victorias de J1 y J2 | 144 | `COLOR_LINEA` |
+     | `"J2 %02u"` con los puntos de J2 (como mucho 99) | 261 | `COLOR_J2` |
+
+  3. **Cartel**, solo si `mensaje` ha cambiado desde la última vez:
+     `FillRectangle(0, CARTEL_Y0, 320, 68, COLOR_FONDO)` y, si no es `MSG_NINGUNO`, el texto
+     con `Font_16x26`, `COLOR_CARTEL` y fondo `COLOR_FONDO` en `(160 - (largo · 16) / 2, 190)`:
 
      | `mensaje` | Texto | x |
      |---|---|---|
-     | `MSG_PULSA` | `PULSA EL AZUL` | 19 |
-     | `MSG_GANA_J1` / `MSG_GANA_J2` | `GANA J1` / `GANA J2` | 40 |
-     | `MSG_EMPATE` | `EMPATE` | 43 |
-     | `MSG_CAMPEON_J1` / `MSG_CAMPEON_J2` | `CAMPEON: J1` / `CAMPEON: J2` | 26 |
+     | `MSG_PULSA` | `PULSA EL AZUL` | 56 |
+     | `MSG_GANA_J1` / `MSG_GANA_J2` | `GANA J1` / `GANA J2` | 104 |
+     | `MSG_EMPATE` | `EMPATE` | 112 |
+     | `MSG_CAMPEON_J1` / `MSG_CAMPEON_J2` | `CAMPEON: J1` / `CAMPEON: J2` | 72 |
 
-  6. `SSD1306_UpdateScreen()`, una sola vez.
+  El cartel va debajo del tablero, así que nunca tapa casillas.
 
 ### 4.7 INCLINACION (Iker) · `inclinacion.c/h` · sin HAL
 
@@ -405,10 +429,11 @@ int16_t acel_leer(void);   /* aceleracion lateral cruda; negativa = inclinada a 
   o `fsm`). El script compila con `cc -std=c99 -Wall -Wextra -Werror`, así que **un aviso
   también es un fallo**. Hace falta un compilador de C: en Mac, `xcode-select --install`; en
   Windows, WSL con `sudo apt install gcc`.
-- **La pantalla en el ordenador:** `sim/stub/ssd1306.h` sustituye a la cabecera de la librería
-  (el script busca primero en `sim/stub`), y `sim/fake_ssd1306.c` hace de OLED falsa: guarda
-  los píxeles en `fake_pix[64][128]`, apunta cada texto de `SSD1306_Puts` con su posición y
-  cuenta los `SSD1306_UpdateScreen`. Los dos ficheros los hace Iker (su plan, tarea 1).
+- **La pantalla en el ordenador:** `sim/stub/ili9341.h` sustituye a la cabecera de la librería
+  (el script busca primero en `sim/stub`), y `sim/fake_ili9341.c` hace de pantalla falsa: guarda
+  los píxeles en `fake_pix[240][320]`, apunta cada texto con su posición y su color, y cuenta
+  los rectángulos, para comprobar que solo se dibuja lo que cambia. La prueba también compila el
+  `fonts.c` de la librería, que no usa la HAL. Los dos ficheros los hace Iker (su plan, tarea 1).
 - **Con HAL, en la placa:** `entradas`, `acel` y `juego`. Cada plan dice qué hay que ver en la
   placa. Para mirar variables mientras corre el programa se usan las *Live Expressions* del
   depurador, como en las prácticas.
@@ -426,12 +451,17 @@ Se concretan al acabar la base, entre los tres:
 - **Placa.** La propuesta decía STM32F411E-DISCO con giroscopio, pero en el laboratorio
   tenemos la **STM32F407G-DISC1**, que en su lugar tiene un **acelerómetro** (LIS3DSH) en el
   mismo SPI1 y con el mismo CS (PE3). El J1 gira **inclinando** la placa en vez de girándola.
-- **Pantalla.** La **OLED SSD1306** de los ejemplos de clase: su librería ya está probada y
-  128 × 64 da para un tablero de 32 × 13 casillas y una línea de marcador. Una matriz de LEDs
-  se descartó porque queríamos una pantalla de verdad, con texto.
-- **I2C1 en PB6/PB9.** En esta placa son el bus I2C del chip de audio (CS43L22, dirección
-  `0x94`), que ya tiene resistencias de pull-up. La OLED (`0x78`) comparte el bus sin
-  problema. En el ejemplo de clase (F411) SDA era PB7.
+- **Pantalla.** Una **TFT de 2,8" a color** (ILI9341): los dos jugadores se distinguen por el
+  color y se ve bien en la presentación. Se valoraron la OLED SSD1306 de los ejemplos de clase
+  (tiene librería, pero es pequeña y de un solo color) y una matriz de LEDs (se descartó porque
+  queríamos una pantalla de verdad, con texto). Como en clase no hay librería para la ILI9341,
+  se usa una conocida para STM32 con HAL (afiskon, licencia MIT).
+- **SPI2 para la pantalla.** SPI1 ya lo usa el acelerómetro. Con un bus para cada uno, ninguno
+  tiene que esperar al otro y cada bus va a su velocidad.
+- **Dibujo incremental.** Una imagen entera de 320 × 240 a 16 bits ocupa 150 KB y no cabe en
+  los 128 KB de RAM de la F407, y enviarla entera tarda más que un paso del juego. Por eso la
+  pantalla recuerda qué ha pintado y solo envía lo que cambia: en un paso normal, unas pocas
+  casillas (las cabezas nuevas, las colas que se van y la comida).
 - **Lógica separada de la HAL.** Toda la lógica (`snake`, `fsm`, `antirrebote`, `inclinacion` y el
   dibujo de `pantalla`) es C puro, para probarla en el ordenador como los testbenches del VHDL.
   En la placa solo quedan por probar los drivers y el bucle del juego.
@@ -446,7 +476,6 @@ Se concretan al acabar la base, entre los tres:
   queda sin sitio en su cola circular, y no hace falta ningún caso especial al comer.
 - **Velocidad fija en la base.** El periodo es fijo (200 ms). La velocidad creciente es una
   ampliación (sección 6), para poder enseñarla como mejora.
-- **Redibujar solo cuando cambia algo.** Enviar la pantalla entera por I2C a 400 kHz tarda unos
-  25 ms. Los botones van por interrupción, así que no se pierden mientras se dibuja.
+- **Los botones van por interrupción**, así que no se pierde ninguna pulsación mientras se dibuja.
 - **Reparto:** cada uno tiene módulos que se prueban sin los de los otros (sección 4), y
   `juego.c` los junta al final.

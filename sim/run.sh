@@ -2,7 +2,7 @@
 # Compila con el compilador del ordenador (cc) la prueba de un modulo sin HAL
 # y la ejecuta. No hace falta la placa.
 #   Uso: bash sim/run.sh <modulo>   (snake, pantalla, inclinacion, antirrebote, fsm)
-# sim/stub va primero en los -I: asi la pantalla usa el ssd1306.h de pruebas.
+# sim/stub va primero en los -I: asi la pantalla usa el ili9341.h de pruebas.
 set -e
 cd "$(dirname "$0")/.."
 
@@ -18,7 +18,7 @@ fi
 
 # Ficheros extra que necesita cada prueba
 case "$m" in
-  pantalla)                         extra="sim/fake_ssd1306.c" ;;
+  pantalla)                         extra="sim/fake_ili9341.c Snake/Core/Src/fonts.c" ;;
   snake|inclinacion|antirrebote|fsm) extra="" ;;
   *) echo "Modulo desconocido: $m"; exit 1 ;;
 esac

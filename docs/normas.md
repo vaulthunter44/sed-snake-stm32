@@ -3,7 +3,7 @@
 | Persona | Plan | Ficheros que le tocan |
 |---|---|---|
 | Erick Mollinedo Lara | `docs/plan_erick.md` | proyecto base (`Snake/` generado por CubeIDE, `main.c`), `antirrebote`, `entradas`, `fsm`, `juego` |
-| Iker Muñoz Arriero | `docs/plan_iker.md` | `pantalla`, librería `ssd1306`/`fonts`, `inclinacion`, `acel`, `sim/stub/`, `sim/fake_ssd1306.c` |
+| Iker Muñoz Arriero | `docs/plan_iker.md` | `pantalla`, librería `ili9341`/`fonts`, `inclinacion`, `acel`, `sim/stub/`, `sim/fake_ili9341.c` |
 | Paula Verdejo Rodríguez | `docs/plan_paula.md` | `snake` |
 
 ## El contrato
@@ -13,7 +13,7 @@
   grupo y cambiarlo primero en el diseño.
 - Cada uno toca **solo sus ficheros**: `Snake/Core/Src/<modulo>.c`, `Snake/Core/Inc/<modulo>.h`
   y `sim/test_<modulo>.c`. Si un fallo está en el módulo de otro, se le avisa y lo arregla esa persona.
-- Los ficheros que genera CubeIDE (`main.c`, `gpio.c`, `tim.c`, `spi.c`, `i2c.c`, `.ioc`...) son de
+- Los ficheros que genera CubeIDE (`main.c`, `gpio.c`, `tim.c`, `spi.c`, `.ioc`...) son de
   Erick. Si necesitas cambiar algo ahí para probar en la placa, hazlo en tu copia y **no lo subas**.
 
 ## Git

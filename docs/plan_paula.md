@@ -124,24 +124,19 @@ Casos, en este orden:
   pasos dan `RES_SIGUE`. Al final: J1 con la cabeza en (5,3) y `dir = 0`, J2 con la cabeza en
   (26,9) y `dir = 2`, 6 casillas ocupadas, y `occ[3][5]`, `occ[3][4]` y `occ[4][4]` a 1.
 
-- [ ] **Paso 2: ejecutarla y ver que falla**
-
-Ejecuta: `bash sim/run.sh snake`
-Resultado esperado: error, porque todavía no existe `snake.c`.
-
-- [ ] **Paso 3: escribir `snake.c`**
+- [ ] **Paso 2: escribir `snake.c`**
 
 Usa la cabecera de `docs/diseno.md`, sección 4.5. Pon dos tablas `DX[4] = {1, 0, -1, 0}` y
 `DY[4] = {0, 1, 0, -1}`. En esta tarea, `snake_paso` hace los puntos 1, 4 y 6 de la sección 4.5
 (giro, pared, avanzar y resultado) sin mirar cuerpos ni comida. Deja `snake_poner_comida`
 vacía, con `(void)g; (void)rnd;`, hasta la tarea 3. Con `rnd` en `snake_paso`, igual.
 
-- [ ] **Paso 4: ejecutarla y ver que pasa**
+- [ ] **Paso 3: ejecutarla y ver que pasa**
 
 Ejecuta: `bash sim/run.sh snake`
 Resultado esperado: `SNAKE: todas las pruebas OK`.
 
-- [ ] **Paso 5: commit**
+- [ ] **Paso 4: commit**
 
 ```bash
 git add Snake/Core/Inc/snake.h Snake/Core/Src/snake.c sim/test_snake.c
@@ -181,24 +176,19 @@ Los segmentos se escriben con la cabeza primero. Casos, en este orden:
   J2 = (4,6) (3,6) (2,6) con `dir = 0`. Las dos van a (5,6), la cola de J1, que se va →
   `RES_EMPATE` (cabeza con cabeza).
 
-- [ ] **Paso 2: ejecutarla y ver que falla**
-
-Ejecuta: `bash sim/run.sh snake`
-Resultado esperado: fallan casos nuevos (por ejemplo, `muerde_su_cuerpo`), porque `snake_paso` todavía no mira los cuerpos.
-
-- [ ] **Paso 3: añadir los choques a `snake_paso`**
+- [ ] **Paso 2: añadir los choques a `snake_paso`**
 
 Son los puntos 2 y 3 de la sección 4.5. Guarda en dos arrays `pared[2]` y `muerta[2]` quién ha
 chocado y con qué. Para saber si la casilla es la cola de la otra serpiente `q`, compara con su
 segmento `n-1`. Recuerda que esa cola solo se va si `q` no come ni choca con la pared (en esta
 tarea nadie come todavía).
 
-- [ ] **Paso 4: ejecutarla y ver que pasa**
+- [ ] **Paso 3: ejecutarla y ver que pasa**
 
 Ejecuta: `bash sim/run.sh snake`
 Resultado esperado: `SNAKE: todas las pruebas OK` (también los casos de la tarea 1).
 
-- [ ] **Paso 5: commit**
+- [ ] **Paso 4: commit**
 
 ```bash
 git add Snake/Core/Src/snake.c sim/test_snake.c
@@ -232,24 +222,19 @@ Casos, en este orden:
 - `comida_libre`: para 50 valores de `rnd` distintos (por ejemplo, `k * 7919`): reinicia, pon la
   comida en (6,3) y da un paso con ese `rnd` → la comida nueva existe y está en una casilla libre.
 
-- [ ] **Paso 2: ejecutarla y ver que falla**
-
-Ejecuta: `bash sim/run.sh snake`
-Resultado esperado: fallan casos nuevos (por ejemplo, `poner_comida`).
-
-- [ ] **Paso 3: escribir `snake_poner_comida` y añadir la comida a `snake_paso`**
+- [ ] **Paso 2: escribir `snake_poner_comida` y añadir la comida a `snake_paso`**
 
 `snake_poner_comida` cuenta las casillas libres y después recorre el tablero hasta la libre
 número `rnd % L` (sección 4.5). En `snake_paso`: una serpiente come si su cabeza nueva es la
 comida, y entonces no se quita su cola, suma un punto y, al final del paso, se pone otra comida
 con `rnd`. Repasa la regla de la cola que se libera: ahora una serpiente que come tampoco la libera.
 
-- [ ] **Paso 4: ejecutarla y ver que pasa**
+- [ ] **Paso 3: ejecutarla y ver que pasa**
 
 Ejecuta: `bash sim/run.sh snake`
 Resultado esperado: `SNAKE: todas las pruebas OK`.
 
-- [ ] **Paso 5: commit**
+- [ ] **Paso 4: commit**
 
 ```bash
 git add Snake/Core/Src/snake.c sim/test_snake.c

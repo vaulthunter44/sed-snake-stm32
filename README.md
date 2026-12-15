@@ -3,7 +3,7 @@
 Trabajo final de microcontroladores de **Sistemas Electrónicos Digitales** (ETSIDI, curso 2026-27),
 Grupo 05: Erick Mollinedo Lara, Paula Verdejo Rodríguez e Iker Muñoz Arriero.
 
-Juego para la **STM32F407G-DISC1** con una pantalla **OLED SSD1306** de 128 × 64: dos serpientes
+Juego para la **STM32F407G-DISC1** con una pantalla **TFT a color de 2,8"** (ILI9341, 320 × 240): dos serpientes
 avanzan a la vez y compiten por la comida. Cada jugador gira con dos botones, y el J1 también
 inclinando la placa (acelerómetro LIS3DSH). Gana la partida el primero que gana 2 rondas, y los
 LEDs de la placa llevan el marcador.
@@ -17,7 +17,7 @@ LEDs de la placa llevan el marcador.
 
 ```
 Snake/        proyecto de STM32CubeIDE (Core/Src y Core/Inc: un .c/.h por módulo)
-sim/          pruebas en el ordenador (test_<modulo>.c), OLED falsa y run.sh
+sim/          pruebas en el ordenador (test_<modulo>.c), pantalla falsa y run.sh
 docs/         diseño, normas, planes y problemas resueltos
 ```
 
