@@ -1,0 +1,11 @@
+# Pruebas en el ordenador
+sim/build/
+
+# STM32CubeIDE
+Snake/Debug/
+Snake/Release/
+*.launch
+.metadata/
+
+# Sistema
+.DS_Store

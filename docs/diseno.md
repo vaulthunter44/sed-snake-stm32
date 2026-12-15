@@ -1,0 +1,452 @@
+# Diseño · Snake de 2 jugadores (SED 2026-27, Grupo 05)
+
+Trabajo de microcontroladores para la placa **STM32F407G-DISC1** (STM32CubeIDE, HAL y C).
+Integrantes: Erick Mollinedo Lara, Paula Verdejo Rodríguez e Iker Muñoz Arriero.
+
+Este documento es **el contrato entre los tres**. Cada uno programa sus ficheros con
+estas cabeceras (`.h`) exactas, y así las piezas encajan en el bucle del juego sin tocar
+nada. Si alguien necesita cambiar una función, un tipo o una constante del contrato, lo
+habla antes con el grupo y lo cambia primero aquí.
+
+El plan de cada uno está en `docs/plan_erick.md`, `docs/plan_iker.md` y `docs/plan_paula.md`.
+
+---
+
+## 1. Qué hace el juego
+
+- Se juega en una **pantalla OLED de 128 × 64** (controlador SSD1306, por I2C). Arriba hay
+  una línea de **marcador**, y debajo el **tablero**, de 32 × 13 casillas de 4 × 4 píxeles.
+- Hay dos serpientes que avanzan **a la vez**, un paso en cada periodo del juego (200 ms).
+  J1 empieza a la izquierda mirando a la derecha, y J2 a la derecha mirando a la izquierda.
+- Cada jugador tiene **dos botones**: girar a la izquierda y girar a la derecha, respecto a la
+  dirección en la que avanza su serpiente. El J1 también puede girar **inclinando la placa** a
+  la izquierda o a la derecha (acelerómetro LIS3DSH de la placa).
+- Hay una **comida** en una casilla libre. Quien se la come crece un segmento y suma un punto,
+  y aparece otra comida en una casilla libre al azar. La comida parpadea para distinguirla.
+- Pierde la ronda quien choca con la **pared**, con **su cuerpo** o con el de **la otra
+  serpiente**. Si chocan los dos en el mismo paso (también cabeza contra cabeza), es **empate**.
+- Gana la **partida** el primero que gana **2 rondas**. Los **LEDs** de la placa son el marcador
+  de rondas: verde y naranja para J1, rojo y azul para J2.
+- El **botón azul** (B1) empieza cada ronda. El botón negro (RESET) reinicia todo.
+
+```
+ x:  0   4                                              127
+ y=0     J1 03  1-0  J2 01        <- marcador (Font_7x10, desde x = 4)
+ y=10 ──────────────────────────  <- línea blanca
+ y=12 ┌─────────────────────────┐
+      │ ■■■               +     │  <- tablero: 32 x 13 casillas
+      │          □□□            │     (y = 12 .. 63)
+ y=63 └─────────────────────────┘
+```
+
+Las casillas se dibujan con 3 × 3 píxeles (el cuarto queda apagado para que se distingan):
+
+```
+ J1 (relleno)   J2 (hueco)   comida (cruz)
+     ###            ###           .#.
+     ###            #.#           ###
+     ###            ###           .#.
+```
+
+## 2. Convenciones comunes (todos los ficheros)
+
+- **Placa:** STM32F407G-DISC1, a **168 MHz** con el cristal HSE de 8 MHz. Los temporizadores
+  TIM2 y TIM3 cuentan a 84 MHz.
+- **Ficheros:** cada módulo es `Snake/Core/Src/<modulo>.c` + `Snake/Core/Inc/<modulo>.h`.
+  Las cabeceras de la sección 4 se copian **tal cual**.
+- **Módulos sin HAL:** `snake`, `pantalla`, `inclinacion`, `antirrebote` y `fsm` **no incluyen
+  `main.h` ni nada de la HAL**. Así se prueban en el ordenador con `bash sim/run.sh <modulo>`
+  (sección 5). La `pantalla` solo llama a las funciones `SSD1306_*` de la sección 4.6.
+- **Módulos con HAL:** `entradas`, `acel` y `juego`. Se prueban en la placa.
+- **Coordenadas del tablero:** `x` de 0 a 31 (0 = izquierda) e `y` de 0 a 12 (0 = arriba).
+- **Direcciones:** `0` = este (x+1), `1` = sur (y+1), `2` = oeste (x-1) y `3` = norte (y-1).
+  **Giro:** `-1` = izquierda (`dir - 1`), `+1` = derecha (`dir + 1`), siempre módulo 4.
+- **Jugadores:** el índice `0` es J1 y el `1` es J2.
+- **Interrupciones:** las variables que comparte una interrupción con el bucle principal son
+  `volatile`, y se leen y borran entre `__disable_irq()` y `__enable_irq()`, como en la P4.
+  En una interrupción no se usa `HAL_Delay`.
+- **Reutilizar en vez de repetir:** el antirrebote y el detector de inclinación son
+  estructuras con parámetros (`antirrebote_t`, `inclinacion_t`), y se crea una por botón o por
+  eje. El tamaño del tablero sale de `TAB_ANCHO` y `TAB_ALTO`, y no se escribe a mano en ningún otro sitio.
+- **Código:** C99, comentarios en castellano y **sin tildes** dentro de los `.c` y los `.h`,
+  como en las prácticas. La compilación no puede dar ningún aviso.
+
+## 3. Bloques y conexiones
+
+```
+ PE7..PE10 (EXTI) ─┐
+ PA0 azul (EXTI) ──┴─► ENTRADAS ──giros, inicio──┐
+                         └ usa ANTIRREBOTE        │
+                                                  ▼
+ LIS3DSH ─SPI1─► ACEL ─valor─► INCLINACION ──► JUEGO (bucle principal) ◄── TIM3 (IT): periodo
+                                                │  ▲      │                   TIM2 (1 us): semilla
+                                       giros,   │  │res_t │ estado, victorias
+                                       paso     ▼  │      ▼
+                                              SNAKE      FSM ──► LEDs PD12..PD15
+                                                │         │
+                                                ▼         ▼
+                                              PANTALLA ─I2C1─► OLED SSD1306
+```
+
+| Dato | Sale de | Entra en |
+|---|---|---|
+| giro pendiente de cada jugador (`-1`, `0`, `+1`) | ENTRADAS (`entradas_coger_giro`) | JUEGO → `snake_girar` |
+| pulsación del botón azul | ENTRADAS (`entradas_coger_inicio`) | JUEGO → `fsm_inicio` |
+| aceleración lateral | ACEL (`acel_leer`) | INCLINACION (`inclinacion_evento`) |
+| giro del J1 por inclinación | INCLINACION | JUEGO → `snake_girar(g, 0, ...)` |
+| resultado de cada paso (`res_t`) | SNAKE (`snake_paso`) | JUEGO → `fsm_resultado` |
+| tablero, serpientes, comida y puntos (`snake_t`) | SNAKE | PANTALLA (`pantalla_dibujar`) |
+| estado y victorias (`fsm_t`) | FSM | JUEGO → `pantalla_info_t` y LEDs |
+| número aleatorio | `rand()` (semilla: TIM2 al pulsar el azul) | `snake_paso`, `snake_poner_comida` |
+
+## 4. Módulos (el contrato)
+
+### 4.0 Proyecto base (Erick) · `Snake/`
+
+Proyecto de STM32CubeIDE creado desde el **Board Selector** con la `STM32F407G-DISC1`. Las
+funciones de inicialización las genera CubeIDE, con un par `.c/.h` por periférico (`gpio.c`,
+`spi.c`, `i2c.c`, `tim.c`). Cada pin lleva su **etiqueta** (*User Label*), y CubeIDE genera
+en `main.h` las constantes `<ETIQUETA>_Pin` y `<ETIQUETA>_GPIO_Port`, que usan los demás.
+
+| Uso | Pin | Configuración | Etiqueta |
+|---|---|---|---|
+| J1 girar izquierda | PE7 | EXTI, flanco de **bajada**, pull-up | `BTN_J1_IZQ` |
+| J1 girar derecha | PE8 | EXTI, flanco de bajada, pull-up | `BTN_J1_DER` |
+| J2 girar izquierda | PE9 | EXTI, flanco de bajada, pull-up | `BTN_J2_IZQ` |
+| J2 girar derecha | PE10 | EXTI, flanco de bajada, pull-up | `BTN_J2_DER` |
+| Botón azul B1 | PA0 | EXTI, flanco de **subida**, sin pull (la placa ya lo tiene) | `BTN_INICIO` |
+| LED verde (LD4) | PD12 | salida | `LED_VERDE` |
+| LED naranja (LD3) | PD13 | salida | `LED_NARANJA` |
+| LED rojo (LD5) | PD14 | salida | `LED_ROJO` |
+| LED azul (LD6) | PD15 | salida | `LED_AZUL` |
+| CS del acelerómetro | PE3 | salida, nivel inicial **alto** | `ACEL_CS` |
+| SPI1 (acelerómetro) | PA5 SCK, PA6 MISO, PA7 MOSI | maestro full-duplex, 8 bits, preescalado 16 (5,25 MHz), CPOL bajo, CPHA 1.er flanco, NSS por software | — |
+| I2C1 (OLED) | PB6 SCL, PB9 SDA | *Fast mode*, 400 kHz | — |
+| TIM2 (cronómetro) | — | reloj interno, preescalado 84-1 (1 µs), periodo 0xFFFFFFFF, sin interrupción | — |
+| TIM3 (periodo del juego) | — | reloj interno, preescalado 8400-1 (0,1 ms), periodo 9999, **interrupción activada** | — |
+
+- NVIC: se activan *EXTI line0*, *EXTI line[9:5]*, *EXTI line[15:10]* y *TIM3 global interrupt*.
+- Los cuatro pulsadores externos van entre su pin y GND. La OLED va a 3V, GND, PB6 (SCL) y PB9 (SDA).
+- En `Core/Inc/stm32f4xx_hal_conf.h`, `HSE_VALUE` tiene que valer `8000000` (en la P4 salía 25 MHz
+  y todos los tiempos iban mal).
+- Nombres que el proyecto base **no** puede usar, porque son de los módulos:
+  `snake`, `pantalla`, `ssd1306`, `fonts`, `inclinacion`, `acel`, `antirrebote`, `entradas`, `fsm` y `juego`.
+
+### 4.1 ANTIRREBOTE (Erick) · `antirrebote.c/h` · sin HAL
+
+```c
+typedef struct {
+  uint32_t t_min;     /* ms minimos entre dos pulsaciones aceptadas */
+  uint32_t t_ult;     /* instante (ms) de la ultima pulsacion aceptada */
+  uint8_t  primera;   /* 1 hasta que se acepta la primera pulsacion */
+} antirrebote_t;
+
+void    antirrebote_init(antirrebote_t *a, uint32_t t_min_ms);
+uint8_t antirrebote_aceptar(antirrebote_t *a, uint32_t ahora_ms);  /* 1 = pulsacion buena */
+```
+- La primera llamada después de `antirrebote_init` siempre se acepta.
+- Después, una llamada se acepta si `ahora_ms - t_ult >= t_min`, con la resta en `uint32_t`,
+  así que funciona igual cuando `HAL_GetTick()` da la vuelta. Al aceptar, `t_ult = ahora_ms`.
+- Una llamada rechazada no cambia nada (es el antirrebote de la P4).
+
+### 4.2 ENTRADAS (Erick) · `entradas.c/h` · con HAL
+
+```c
+void    entradas_init(void);               /* antirrebotes a cero y nada pendiente */
+int8_t  entradas_coger_giro(uint8_t jug);  /* -1, 0 o +1; lo deja a 0 */
+uint8_t entradas_coger_inicio(void);       /* 1 si se ha pulsado el azul; lo deja a 0 */
+void    entradas_borrar(void);             /* descarta todo lo pendiente */
+```
+- `entradas.c` define `HAL_GPIO_EXTI_Callback`. Cada botón tiene su `antirrebote_t`: 40 ms los
+  de giro y 150 ms el azul. El azul, además, solo cuenta si `BTN_INICIO` se lee a nivel alto.
+- Si llegan dos giros del mismo jugador antes del paso, vale el último.
+
+### 4.3 FSM (Erick) · `fsm.c/h` · sin HAL
+
+```c
+#include "snake.h"                     /* res_t */
+
+#define VICTORIAS_PARTIDA 2
+
+typedef enum { E_ESPERA, E_JUGANDO, E_FIN_RONDA, E_FIN_PARTIDA } estado_t;
+
+typedef struct {
+  estado_t estado;
+  uint8_t  victorias[2];               /* rondas ganadas por J1 y J2 */
+  res_t    ultimo;                     /* como acabo la ultima ronda */
+} fsm_t;
+
+void fsm_init(fsm_t *f);               /* ESPERA, 0-0, ultimo = RES_SIGUE */
+void fsm_inicio(fsm_t *f);             /* boton azul */
+void fsm_resultado(fsm_t *f, res_t r); /* resultado de cada paso */
+void fsm_fin_animacion(fsm_t *f);      /* ha acabado el parpadeo */
+```
+
+| Estado | Evento | Pasa a | Además |
+|---|---|---|---|
+| ESPERA | `fsm_inicio` | JUGANDO | |
+| JUGANDO | `fsm_resultado(RES_SIGUE)` | JUGANDO | |
+| JUGANDO | `fsm_resultado(r)`, con `r` distinto de `RES_SIGUE` | FIN_RONDA | `ultimo = r`; suma una victoria al ganador (el empate no suma) |
+| FIN_RONDA | `fsm_fin_animacion` | FIN_PARTIDA si alguien tiene `VICTORIAS_PARTIDA`; si no, ESPERA | |
+| FIN_PARTIDA | `fsm_fin_animacion` | ESPERA | victorias 0-0 y `ultimo = RES_SIGUE` |
+
+Cualquier otro evento en cualquier otro estado **se ignora** (por ejemplo, el azul durante la partida).
+
+### 4.4 JUEGO (Erick) · `juego.c/h` · con HAL
+
+```c
+void juego_run(void);   /* bucle del juego; no retorna. Se llama desde main.c */
+```
+- Usa TIM3 como **temporizador monoestable** (como en la P4) para el periodo del paso
+  (`PERIODO_MS = 200`) y para los parpadeos (`T_PARPADEO_MS = 150`, 8 cambios). Define
+  `HAL_TIM_PeriodElapsedCallback`.
+- Usa TIM2 (1 µs) para la semilla de `rand()` (el instante de la primera pulsación del azul) y
+  para el parpadeo de la comida (bit 18 del contador, unos 260 ms).
+- Lee el acelerómetro cada 10 ms durante JUGANDO, y si `acel_init()` ha dado 0, el J1 juega
+  solo con botones.
+- Cada vez que se entra en ESPERA: `snake_reiniciar`, `snake_poner_comida(rand())` y `entradas_borrar`.
+- En cada paso: coge los giros de `entradas`, llama a `snake_girar` y `snake_paso`, y pasa el
+  resultado a `fsm_resultado`.
+- Rellena `pantalla_info_t` según el estado y redibuja **solo cuando algo cambia**, porque un
+  dibujo completo tarda unos 25 ms por I2C:
+
+| Estado | `mensaje` | `tablero_visible` | LEDs |
+|---|---|---|---|
+| ESPERA | `MSG_PULSA` | 1 | victorias |
+| JUGANDO | `MSG_NINGUNO` | 1 | victorias |
+| FIN_RONDA | `MSG_GANA_J1`, `MSG_GANA_J2` o `MSG_EMPATE` (según `ultimo`) | parpadea | victorias |
+| FIN_PARTIDA | `MSG_CAMPEON_J1` o `MSG_CAMPEON_J2` | 1 | parpadean |
+
+- LEDs: verde si J1 tiene ≥ 1 victoria, naranja si tiene 2; rojo si J2 tiene ≥ 1, azul si tiene 2.
+
+### 4.5 SNAKE (Paula) · `snake.c/h` · sin HAL
+
+```c
+#include <stdint.h>
+
+#define TAB_ANCHO    32     /* casillas en horizontal: x = 0..31 (0 = izquierda) */
+#define TAB_ALTO     13     /* casillas en vertical:   y = 0..12 (0 = arriba)    */
+#define LMAX        512     /* potencia de 2 y >= TAB_ANCHO * TAB_ALTO           */
+#define LONG_INICIO   3     /* segmentos al empezar la ronda                      */
+#define SIN_COMIDA  255U    /* comida_x = comida_y = SIN_COMIDA: no hay comida    */
+
+#if LMAX < TAB_ANCHO * TAB_ALTO
+#error "LMAX tiene que ser >= TAB_ANCHO * TAB_ALTO"
+#endif
+
+typedef struct {
+  uint8_t  x[LMAX], y[LMAX];  /* cola circular de segmentos                  */
+  uint16_t cab;               /* indice de la cabeza en x[] e y[]             */
+  uint16_t n;                 /* longitud (numero de segmentos)               */
+  uint8_t  dir;               /* 0 = este, 1 = sur, 2 = oeste, 3 = norte      */
+  int8_t   giro;              /* giro pendiente: -1 izquierda, 0 nada, +1 dcha */
+  uint16_t puntos;            /* comidas en esta ronda                        */
+} serp_t;
+
+typedef struct {
+  serp_t  s[2];                      /* s[0] = J1, s[1] = J2       */
+  uint8_t occ[TAB_ALTO][TAB_ANCHO];  /* 0 = libre, 1 = J1, 2 = J2  */
+  uint8_t comida_x, comida_y;
+} snake_t;
+
+typedef enum { RES_SIGUE, RES_GANA_J1, RES_GANA_J2, RES_EMPATE } res_t;
+
+void  snake_reiniciar(snake_t *g);
+void  snake_girar(snake_t *g, uint8_t jug, int8_t giro);
+res_t snake_paso(snake_t *g, uint32_t rnd);
+void  snake_poner_comida(snake_t *g, uint32_t rnd);
+```
+- **Cola circular:** el segmento `i` (0 = cabeza, `n-1` = cola) está en el índice
+  `(cab - i) & (LMAX - 1)`. Avanzar es `cab = (cab + 1) & (LMAX - 1)`, y no se mueve ningún dato.
+- **`occ`** siempre coincide con los segmentos de las dos serpientes. Sirve para saber si una
+  casilla está libre sin recorrer las serpientes.
+- **`snake_reiniciar`:** lo pone todo a cero. J1 ocupa (3,3), (4,3) y (5,3), con la cabeza en
+  (5,3) y `dir = 0`. J2 ocupa (28,9), (27,9) y (26,9), con la cabeza en (26,9) y `dir = 2`, es
+  decir, simétrica a J1: (`TAB_ANCHO-1-x`, `TAB_ALTO-1-y`). No hay comida (`SIN_COMIDA`).
+- **`snake_girar`:** guarda el giro pendiente del jugador (`-1`, `0` o `+1`). Si llegan varios
+  antes del paso, vale el último. Con `0` se borra el pendiente.
+- **`snake_paso`**, en este orden:
+  1. Cada serpiente aplica su giro pendiente (`dir = (dir + giro) & 3`) y lo pone a 0. Su
+     cabeza nueva es la casilla vecina en `dir`. Si esa casilla queda fuera del tablero, la
+     serpiente choca con la **pared**. Si es la comida, la serpiente **come**.
+  2. **Cuerpos:** una serpiente que no ha chocado con la pared choca si su cabeza nueva cae en
+     una casilla ocupada, **salvo** que sea la **cola** de una serpiente que este paso ni come
+     ni choca con la pared, porque esa cola se va a mover y la casilla queda libre. Vale igual
+     para la propia cola que para la de la otra.
+  3. **Cabeza con cabeza:** si las dos siguen vivas y su cabeza nueva es la misma casilla, chocan las dos.
+  4. Una serpiente que choca **no se mueve**. Las que siguen vivas avanzan: primero se quitan
+     las colas de las que no comen y después se ponen todas las cabezas nuevas. La que come
+     crece un segmento (no quita su cola) y suma un punto.
+  5. Si alguien ha comido, `snake_poner_comida(g, rnd)`.
+  6. Devuelve `RES_EMPATE` si han chocado las dos, `RES_GANA_J2` si solo J1,
+     `RES_GANA_J1` si solo J2, y `RES_SIGUE` si no ha chocado ninguna.
+- **`snake_poner_comida`:** cuenta las casillas libres (`L`). Si `L = 0`, no hay comida. Si no,
+  la comida va a la casilla libre número `rnd % L` (empezando en 0), recorriendo el tablero
+  fila a fila (`y` de 0 a 12) y, dentro de cada fila, de izquierda a derecha (`x` de 0 a 31).
+- Como `LMAX ≥ TAB_ANCHO · TAB_ALTO`, una serpiente siempre cabe en su cola circular.
+
+### 4.6 PANTALLA (Iker) · `pantalla.c/h` · sin HAL
+
+```c
+#include <stdint.h>
+#include "snake.h"
+
+#define CELDA    4    /* pixeles de lado de una casilla              */
+#define TAB_Y0  12    /* fila de pixeles donde empieza el tablero    */
+
+typedef enum {
+  MSG_NINGUNO, MSG_PULSA, MSG_GANA_J1, MSG_GANA_J2, MSG_EMPATE,
+  MSG_CAMPEON_J1, MSG_CAMPEON_J2
+} mensaje_t;
+
+typedef struct {
+  uint8_t   victorias[2];     /* rondas ganadas por J1 y J2                 */
+  uint8_t   tablero_visible;  /* 0: tablero apagado (parpadeo fin de ronda) */
+  uint8_t   comida_visible;   /* 0: la comida no se dibuja (parpadeo)       */
+  mensaje_t mensaje;          /* cartel en el centro, o MSG_NINGUNO         */
+} pantalla_info_t;
+
+uint8_t pantalla_init(void);  /* 1 si la OLED responde por I2C */
+void    pantalla_dibujar(const snake_t *g, const pantalla_info_t *info);
+```
+- Usa la **librería SSD1306 de los ejemplos de clase** (`ssd1306.c/h` y `fonts.c/h`, del
+  proyecto `abg_oled`), sin cambios. La librería dibuja en un búfer en RAM, y
+  `SSD1306_UpdateScreen()` lo envía entero por I2C1 (`hi2c1`, dirección `0x78`).
+- `pantalla.c` **solo** puede llamar a `SSD1306_Init`, `SSD1306_Fill`, `SSD1306_DrawPixel`,
+  `SSD1306_GotoXY`, `SSD1306_Puts` (con `Font_7x10`) y `SSD1306_UpdateScreen`. Las líneas y
+  los recuadros se hacen con `SSD1306_DrawPixel`.
+- **`pantalla_init`:** `SSD1306_Init()`, pantalla en negro y `SSD1306_UpdateScreen()`. Devuelve lo que devolvió `SSD1306_Init()`.
+- **`pantalla_dibujar`**, en este orden:
+  1. `SSD1306_Fill(SSD1306_COLOR_BLACK)`.
+  2. **Marcador:** el texto `"J1 %02u  %u-%u  J2 %02u"` (puntos de J1, victorias de J1, victorias
+     de J2 y puntos de J2), con los puntos limitados a 99. Va en `GotoXY(4, 0)` y en blanco.
+     Ejemplo: `"J1 03  1-0  J2 01"`.
+  3. **Línea:** píxeles blancos en `y = 10`, de `x = 0` a `127`.
+  4. Si `tablero_visible`: cada casilla ocupada y, si hay comida y `comida_visible`, la comida.
+     La casilla (x, y) empieza en el píxel (`CELDA·x`, `TAB_Y0 + CELDA·y`) y usa 3 × 3 píxeles.
+     J1 es el cuadrado relleno (9 píxeles), J2 el cuadrado hueco (los 8 del borde) y la comida
+     la cruz (los 5 del centro y sus 4 vecinos), como en el dibujo de la sección 1.
+  5. Si `mensaje` no es `MSG_NINGUNO`: un **cartel** en el rectángulo x = 14..113, y = 26..49.
+     Por dentro va en negro y el borde de un píxel en blanco. El texto va en blanco con
+     `Font_7x10`, en `GotoXY(64 - (largo · 7) / 2, 33)`, con división entera:
+
+     | `mensaje` | Texto | x |
+     |---|---|---|
+     | `MSG_PULSA` | `PULSA EL AZUL` | 19 |
+     | `MSG_GANA_J1` / `MSG_GANA_J2` | `GANA J1` / `GANA J2` | 40 |
+     | `MSG_EMPATE` | `EMPATE` | 43 |
+     | `MSG_CAMPEON_J1` / `MSG_CAMPEON_J2` | `CAMPEON: J1` / `CAMPEON: J2` | 26 |
+
+  6. `SSD1306_UpdateScreen()`, una sola vez.
+
+### 4.7 INCLINACION (Iker) · `inclinacion.c/h` · sin HAL
+
+```c
+typedef struct {
+  int16_t umbral_alto;   /* desde aqui (en valor absoluto) hay giro       */
+  int16_t umbral_bajo;   /* por debajo de este valor absoluto se rearma    */
+  uint8_t armado;        /* 1: listo para dar el siguiente giro           */
+} inclinacion_t;
+
+void   inclinacion_init(inclinacion_t *d, int16_t umbral_alto, int16_t umbral_bajo);
+int8_t inclinacion_evento(inclinacion_t *d, int16_t valor);  /* -1, 0 o +1 */
+```
+- Detector con **histéresis**. `inclinacion_init` lo deja armado.
+- Armado: `valor <= -umbral_alto` devuelve `-1` (izquierda) y lo desarma; `valor >= umbral_alto`
+  devuelve `+1` (derecha) y lo desarma. En otro caso devuelve 0.
+- Desarmado: siempre devuelve 0, y se rearma cuando `|valor| < umbral_bajo` (estrictamente menor).
+  Así, una inclinación mantenida da **un solo giro**, y para dar otro hay que volver al centro.
+- Las comparaciones se hacen en `int32_t`, porque `-(-32768)` no cabe en un `int16_t`.
+
+### 4.8 ACEL (Iker) · `acel.c/h` · con HAL
+
+```c
+#define ACEL_EJE          0     /* 0 = X, 1 = Y: el eje que da izquierda/derecha  */
+#define ACEL_SIGNO        1     /* -1 si izquierda y derecha salen al reves       */
+#define ACEL_UMBRAL_ALTO  6000  /* unos 0,36 g (unos 20 grados de inclinacion)    */
+#define ACEL_UMBRAL_BAJO  2500  /* unos 0,15 g                                    */
+
+uint8_t acel_init(void);   /* 1 si el LIS3DSH responde y queda configurado */
+int16_t acel_leer(void);   /* aceleracion lateral cruda; negativa = inclinada a la izquierda */
+```
+- **LIS3DSH** de la placa por **SPI1** (`hspi1`, de `spi.h`), con el CS en `ACEL_CS` (PE3) a 0
+  durante toda la trama. Escribir es enviar `{registro, valor}`. Leer es enviar
+  `0x80 | registro` y recibir el dato, como en el ejemplo SPI de clase.
+- **`acel_init`:** `WHO_AM_I` (`0x0F`) tiene que valer `0x3F`. Se escribe `CTRL_REG4`
+  (`0x20`) = `0x67` (100 Hz, ejes X, Y y Z) y se relee para comprobarlo. Si falla algo, devuelve 0.
+- **`acel_leer`:** lee `OUT_L` y `OUT_H` del eje `ACEL_EJE` (`0x28 + 2·ACEL_EJE` y el siguiente)
+  en dos tramas de un byte, junta `(H << 8) | L` en un `int16_t` y lo multiplica por `ACEL_SIGNO`.
+  El valor `-32768` con signo `-1` se deja en `32767`. En reposo da unos 0, y con 1 g unos 16 000.
+
+## 5. Cómo se prueba cada módulo
+
+- **Sin HAL, en el ordenador:** cada módulo tiene su prueba en `sim/test_<modulo>.c`, que es un
+  `main` con casos y la macro `CHECK`. La prueba es buena si sale `<MODULO>: todas las pruebas
+  OK` y el programa termina con código 0. Si algo falla, escribe `FALLO en <caso>: ...` y termina con 1.
+  ```c
+  #include <stdio.h>
+  #include "<modulo>.h"
+
+  static int fallos = 0;
+  #define CHECK(cond, caso, msg) do { if (!(cond)) { \
+      printf("FALLO en %s: %s (linea %d)\n", caso, msg, __LINE__); fallos++; } } while (0)
+
+  int main(void)
+  {
+    /* caso "reposo" */
+    CHECK(inclinacion_evento(&d, 0) == 0, "reposo", "sin giro en el centro");
+    ...
+    if (fallos) { printf("<MODULO>: %d fallos\n", fallos); return 1; }
+    printf("<MODULO>: todas las pruebas OK\n");
+    return 0;
+  }
+  ```
+- Se ejecuta con `bash sim/run.sh <modulo>` (`snake`, `pantalla`, `inclinacion`, `antirrebote`
+  o `fsm`). El script compila con `cc -std=c99 -Wall -Wextra -Werror`, así que **un aviso
+  también es un fallo**. Hace falta un compilador de C: en Mac, `xcode-select --install`; en
+  Windows, WSL con `sudo apt install gcc`.
+- **La pantalla en el ordenador:** `sim/stub/ssd1306.h` sustituye a la cabecera de la librería
+  (el script busca primero en `sim/stub`), y `sim/fake_ssd1306.c` hace de OLED falsa: guarda
+  los píxeles en `fake_pix[64][128]`, apunta cada texto de `SSD1306_Puts` con su posición y
+  cuenta los `SSD1306_UpdateScreen`. Los dos ficheros los hace Iker (su plan, tarea 1).
+- **Con HAL, en la placa:** `entradas`, `acel` y `juego`. Cada plan dice qué hay que ver en la
+  placa. Para mirar variables mientras corre el programa se usan las *Live Expressions* del
+  depurador, como en las prácticas.
+
+## 6. Ampliaciones (cuando la base funcione en la placa)
+
+Se concretan al acabar la base, entre los tres:
+- **Velocidad creciente** (Erick, de la propuesta): el periodo baja 10 ms por cada comida, hasta 90 ms.
+- **Sensibilidad de la inclinación** (Iker, de la propuesta): tres niveles de umbral que se eligen
+  en la ESPERA y se ven en la pantalla.
+- **Tablero sin paredes** (Paula): un modo en el que la serpiente que sale por un borde entra por el contrario.
+
+## 7. Decisiones y alternativas
+
+- **Placa.** La propuesta decía STM32F411E-DISCO con giroscopio, pero en el laboratorio
+  tenemos la **STM32F407G-DISC1**, que en su lugar tiene un **acelerómetro** (LIS3DSH) en el
+  mismo SPI1 y con el mismo CS (PE3). El J1 gira **inclinando** la placa en vez de girándola.
+- **Pantalla.** La **OLED SSD1306** de los ejemplos de clase: su librería ya está probada y
+  128 × 64 da para un tablero de 32 × 13 casillas y una línea de marcador. Una matriz de LEDs
+  se descartó porque queríamos una pantalla de verdad, con texto.
+- **I2C1 en PB6/PB9.** En esta placa son el bus I2C del chip de audio (CS43L22, dirección
+  `0x94`), que ya tiene resistencias de pull-up. La OLED (`0x78`) comparte el bus sin
+  problema. En el ejemplo de clase (F411) SDA era PB7.
+- **Lógica separada de la HAL.** Toda la lógica (`snake`, `fsm`, `antirrebote`, `inclinacion` y el
+  dibujo de `pantalla`) es C puro, para probarla en el ordenador como los testbenches del VHDL.
+  En la placa solo quedan por probar los drivers y el bucle del juego.
+- **Cola circular.** Avanzar es mover el índice de la cabeza, sin copiar el cuerpo. La matriz
+  `occ` dice en O(1) si una casilla está ocupada.
+- **Cola que se libera.** Se puede entrar en la casilla de una cola en el mismo paso en que
+  esa cola se va, igual que en el Snake clásico. Para no tener casos circulares, se decide
+  solo con la pared y la comida: la cola se queda si su serpiente choca con la pared o come.
+  En el caso raro de que la dueña de la cola muera ese paso contra un cuerpo, la cola cuenta
+  como libre.
+- **`LMAX = 512`.** Como es mayor que las 416 casillas del tablero, una serpiente nunca se
+  queda sin sitio en su cola circular, y no hace falta ningún caso especial al comer.
+- **Velocidad fija en la base.** El periodo es fijo (200 ms). La velocidad creciente es una
+  ampliación (sección 6), para poder enseñarla como mejora.
+- **Redibujar solo cuando cambia algo.** Enviar la pantalla entera por I2C a 400 kHz tarda unos
+  25 ms. Los botones van por interrupción, así que no se pierden mientras se dibuja.
+- **Reparto:** cada uno tiene módulos que se prueban sin los de los otros (sección 4), y
+  `juego.c` los junta al final.
