@@ -212,7 +212,7 @@ Empieza cuando estén en `main` los módulos de Paula (`serpiente`, `comida` y `
 - Consume: todos los módulos de la sección 4 del diseño.
 - Produce: `juego_run`, que llama `main.c`.
 
-- [ ] **Paso 1: escribir `juego.c`** siguiendo la sección 4.4:
+- [x] **Paso 1: escribir `juego.c`** siguiendo la sección 4.4:
   - `temporizador_ms(ms)` con TIM3 monoestable (10 ticks por ms) y `flag_timeout` desde
     `HAL_TIM_PeriodElapsedCallback`, como en la P4.
   - Arranque: TIM2 en marcha, `pantalla_init` (tarda menos de un segundo), `acel_init` (si da 0, el J1 solo usa botones),
@@ -227,7 +227,7 @@ Empieza cuando estén en `main` los módulos de Paula (`serpiente`, `comida` y `
   - Cada vez que se entra en ESPERA: `snake_reiniciar`, `snake_poner_comida(&g, rand())` y `entradas_borrar`.
   - Rellenar `pantalla_info_t` y los LEDs con la tabla de la sección 4.4, y llamar a
     `pantalla_dibujar` en cada vuelta del bucle (solo envía lo que cambia).
-- [ ] **Paso 2: llamarlo desde `main.c`.** `#include "juego.h"` en `USER CODE BEGIN Includes`, y
+- [x] **Paso 2: llamarlo desde `main.c`.** `#include "juego.h"` en `USER CODE BEGIN Includes`, y
   `juego_run();` en `USER CODE BEGIN 2`. Quita el parpadeo de la tarea 0.
 - [ ] **Paso 3: compilar** en STM32CubeIDE. Resultado esperado: sin errores ni avisos.
 - [ ] **Paso 4: probar en la placa** y apuntar el resultado de cada punto:
@@ -241,7 +241,7 @@ Empieza cuando estén en `main` los módulos de Paula (`serpiente`, `comida` y `
     `GANA J1`, `GANA J2` o `EMPATE`, y se enciende el LED que toca (ninguno si es empate).
   - Segunda victoria de un jugador: `CAMPEON: J1` o `CAMPEON: J2`, los LEDs parpadean y se vuelve a 0-0 con `PULSA EL AZUL`.
   - Sin acelerómetro (si `acel_init` falla): se juega igual con los botones.
-- [ ] **Paso 5: commit**
+- [x] **Paso 5: commit**
 
 ```bash
 git add Snake/Core/Inc/juego.h Snake/Core/Src/juego.c Snake/Core/Src/main.c

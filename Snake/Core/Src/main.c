@@ -6,7 +6,8 @@
   ******************************************************************************
   * Trabajo final STM32 - Snake de 2 jugadores (STM32F407G-DISC1)
   *
-  * main() inicializa el hardware (reloj, GPIO, SPI1, SPI2, TIM2 y TIM3).
+  * main() solo inicializa el hardware (reloj, GPIO, SPI1, SPI2, TIM2, TIM3) y llama a
+  * juego_run(), que contiene la maquina de estados del juego (juego.c).
   ******************************************************************************
   */
 /* USER CODE END Header */
@@ -18,6 +19,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "juego.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -86,6 +88,7 @@ int main(void)
   MX_TIM2_Init();
   MX_TIM3_Init();
   /* USER CODE BEGIN 2 */
+  juego_run();          /* bucle infinito del juego (juego.c) */
   /* USER CODE END 2 */
 
   /* Infinite loop */
