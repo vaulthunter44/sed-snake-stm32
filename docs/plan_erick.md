@@ -102,7 +102,7 @@ git pull --rebase && git push
 - Consume: las etiquetas `BTN_*` de `main.h` (tarea 0) y `HAL_GetTick()`.
 - Produce: `entradas_coger_giro`, `entradas_coger_inicio` y `entradas_borrar`, que usa `juego.c` (tarea 3).
 
-- [ ] **Paso 1: escribir la prueba `test_antirrebote`**
+- [x] **Paso 1: escribir la prueba `test_antirrebote`**
 
 Casos, en este orden (cada número es el `ahora_ms` de una llamada a `antirrebote_aceptar`):
 - `primera`: antirrebote `a` de 40 ms; 5 → 1 (la primera siempre vale).
@@ -113,14 +113,14 @@ Casos, en este orden (cada número es el `ahora_ms` de una llamada a `antirrebot
 - `independientes`: `c` de 40 ms y `d` de 150 ms. `c` con 5 → 1, `d` con 100 → 1, `c` con 60 → 1,
   `d` con 200 → 0 y `d` con 250 → 1.
 
-- [ ] **Paso 2: escribir `antirrebote.c`** con la cabecera de la sección 4.1.
+- [x] **Paso 2: escribir `antirrebote.c`** con la cabecera de la sección 4.1.
 
-- [ ] **Paso 3: ejecutarla y ver que pasa**
+- [x] **Paso 3: ejecutarla y ver que pasa**
 
 Ejecuta: `bash sim/run.sh antirrebote`
 Resultado esperado: `ANTIRREBOTE: todas las pruebas OK`.
 
-- [ ] **Paso 4: commit**
+- [x] **Paso 4: commit**
 
 ```bash
 git add Snake/Core/Inc/antirrebote.h Snake/Core/Src/antirrebote.c sim/test_antirrebote.c
