@@ -156,8 +156,9 @@ git pull --rebase && git push
 - Crear: `Snake/Core/Inc/fsm.h`, `Snake/Core/Src/fsm.c` y `sim/test_fsm.c`
 
 **Interfaces:**
-- Consume: `res_t` (de `snake.h`, de Paula). Si todavía no está en `main`, cópialo de la
-  sección 4.5 del diseño **solo para probar y no lo subas**.
+- Consume: `res_t` (de `snake.h`, de Paula, que incluye `serpiente.h` y `comida.h`). Si
+  todavía no están en `main`, copia las tres cabeceras de la sección 4.5 del diseño **solo para
+  probar y no las subas**.
 - Produce: `fsm_t` y sus funciones, que usa `juego.c` (tarea 3).
 
 - [ ] **Paso 1: escribir la prueba `test_fsm`**
@@ -200,7 +201,7 @@ git pull --rebase && git push
 
 ### Tarea 3: JUEGO y prueba en la placa
 
-Empieza cuando estén en `main` los módulos de Paula (`snake`) y de Iker (`pantalla`,
+Empieza cuando estén en `main` los módulos de Paula (`serpiente`, `comida` y `snake`) y de Iker (`pantalla`,
 `inclinacion` y `acel`), todos con su prueba en verde.
 
 **Ficheros:**

@@ -52,7 +52,7 @@ alrededor para que se distingan): **J1 verde**, **J2 cian**, las **cabezas blanc
   (`#ifndef SNAKE_H` / `#define SNAKE_H` al principio y `#endif` al final), que en la sección 4
   no se escribe para que se lea mejor. Hace falta porque `pantalla.h` incluye `snake.h`, y
   `juego.c` incluye las dos.
-- **Módulos sin HAL:** `snake`, `pantalla`, `inclinacion`, `antirrebote` y `fsm` **no incluyen
+- **Módulos sin HAL:** `serpiente`, `comida`, `snake`, `pantalla`, `inclinacion`, `antirrebote` y `fsm` **no incluyen
   `main.h` ni nada de la HAL**. Así se prueban en el ordenador con `bash sim/run.sh <modulo>`
   (sección 5). La `pantalla` solo llama a las funciones `ILI9488_*` de la sección 4.6.
 - **Módulos con HAL:** `entradas`, `acel` y `juego`. Se prueban en la placa.
@@ -65,9 +65,10 @@ alrededor para que se distingan): **J1 verde**, **J2 cian**, las **cabezas blanc
 - **Interrupciones:** las variables que comparte una interrupción con el bucle principal son
   `volatile`, y se leen y borran entre `__disable_irq()` y `__enable_irq()`, como en la P4.
   En una interrupción no se usa `HAL_Delay`.
-- **Reutilizar en vez de repetir:** el antirrebote y el detector de inclinación son
-  estructuras con parámetros (`antirrebote_t`, `inclinacion_t`), y se crea una por botón o por
-  eje. El tamaño del tablero sale de `TAB_ANCHO` y `TAB_ALTO`, y no se escribe a mano en ningún otro sitio.
+- **Reutilizar en vez de repetir:** el antirrebote, el detector de inclinación y la serpiente
+  son estructuras con parámetros (`antirrebote_t`, `inclinacion_t` y `serp_t`), y se crea una
+  por botón, por eje o por jugador. `comida_buscar` recibe el tamaño del tablero como parámetro.
+  El tamaño del tablero sale de `TAB_ANCHO` y `TAB_ALTO`, y no se escribe a mano en ningún otro sitio.
 - **Código:** C99, comentarios en castellano y **sin tildes** dentro de los `.c` y los `.h`,
   como en las prácticas. La compilación no puede dar ningún aviso.
 
@@ -82,7 +83,7 @@ alrededor para que se distingan): **J1 verde**, **J2 cian**, las **cabezas blanc
                                                 │  ▲      │                   TIM2 (1 us): semilla
                                        giros,   │  │res_t │ estado, victorias
                                        paso     ▼  │      ▼
-                                              SNAKE      FSM ──► LEDs PD12..PD15
+                     SERPIENTE x2, COMIDA ◄── SNAKE      FSM ──► LEDs PD12..PD15
                                                 │         │
                                                 ▼         ▼
                                               PANTALLA ─SPI2─► TFT ILI9488
@@ -135,7 +136,7 @@ en `main.h` las constantes `<ETIQUETA>_Pin` y `<ETIQUETA>_GPIO_Port`, que usan l
 - En `Core/Inc/stm32f4xx_hal_conf.h`, `HSE_VALUE` tiene que valer `8000000` (en la P4 salía 25 MHz
   y todos los tiempos iban mal).
 - Nombres que el proyecto base **no** puede usar, porque son de los módulos:
-  `snake`, `pantalla`, `ili9488`, `fonts`, `inclinacion`, `acel`, `antirrebote`, `entradas`, `fsm` y `juego`.
+  `serpiente`, `comida`, `snake`, `pantalla`, `ili9488`, `fonts`, `inclinacion`, `acel`, `antirrebote`, `entradas`, `fsm` y `juego`.
 
 ### 4.1 ANTIRREBOTE (Erick) · `antirrebote.c/h` · sin HAL
 
@@ -225,20 +226,18 @@ void juego_run(void);   /* bucle del juego; no retorna. Se llama desde main.c */
 
 - LEDs: verde si J1 tiene ≥ 1 victoria, naranja si tiene 2; rojo si J2 tiene ≥ 1, azul si tiene 2.
 
-### 4.5 SNAKE (Paula) · `snake.c/h` · sin HAL
+### 4.5 SNAKE (Paula) · `serpiente`, `comida` y `snake` · sin HAL
+
+La lógica del juego son **tres módulos**, como los bloques del VHDL: `serpiente` (una
+serpiente), `comida` (en qué casilla libre va la comida) y `snake` (el paso del juego con las
+dos serpientes, que usa los otros dos). El resto del programa solo usa `snake.h`.
+
+#### 4.5.1 SERPIENTE · `serpiente.c/h`
 
 ```c
 #include <stdint.h>
 
-#define TAB_ANCHO    32     /* casillas en horizontal: x = 0..31 (0 = izquierda) */
-#define TAB_ALTO     13     /* casillas en vertical:   y = 0..12 (0 = arriba)    */
-#define LMAX        512     /* potencia de 2 y >= TAB_ANCHO * TAB_ALTO           */
-#define LONG_INICIO   3     /* segmentos al empezar la ronda                      */
-#define SIN_COMIDA  255U    /* comida_x = comida_y = SIN_COMIDA: no hay comida    */
-
-#if LMAX < TAB_ANCHO * TAB_ALTO
-#error "LMAX tiene que ser >= TAB_ANCHO * TAB_ALTO"
-#endif
+#define LMAX  512   /* segmentos que caben en la cola circular (potencia de 2) */
 
 typedef struct {
   uint8_t  x[LMAX], y[LMAX];  /* cola circular de segmentos                  */
@@ -249,10 +248,65 @@ typedef struct {
   uint16_t puntos;            /* comidas en esta ronda                        */
 } serp_t;
 
+void serp_iniciar(serp_t *s, uint8_t x, uint8_t y, uint8_t dir, uint16_t n);
+void serp_girar(serp_t *s, int8_t giro);
+void serp_aplicar_giro(serp_t *s);
+void serp_delante(const serp_t *s, int16_t *x, int16_t *y);
+void serp_segmento(const serp_t *s, uint16_t i, uint8_t *x, uint8_t *y);
+void serp_avanzar(serp_t *s, uint8_t x, uint8_t y, uint8_t come);
+```
+- Una serpiente no sabe nada del tablero: solo guarda sus segmentos. Se crea una por jugador.
+- **Cola circular:** el segmento `i` (0 = cabeza, `n-1` = cola) está en el índice
+  `(cab - i) & (LMAX - 1)`. Avanzar es `cab = (cab + 1) & (LMAX - 1)`, y no se mueve ningún dato.
+- **`serp_iniciar`:** `n` segmentos en línea, con la cabeza en (x, y) y el resto detrás, en el
+  sentido contrario a `dir`: el segmento `i` está en (x − i·DX[dir], y − i·DY[dir]), con
+  `DX = {1, 0, -1, 0}` y `DY = {0, 1, 0, -1}`. Además, `cab = n - 1`, `giro = 0` y `puntos = 0`.
+- **`serp_girar`:** guarda el giro pendiente (`-1`, `0` o `+1`). Si llegan varios antes de
+  aplicarlo, vale el último. Con `0` se borra el pendiente.
+- **`serp_aplicar_giro`:** `dir = (dir + giro) & 3` y `giro = 0`.
+- **`serp_delante`:** la casilla vecina de la cabeza en `dir`. Puede quedar fuera del tablero
+  (por ejemplo, `x = -1`), por eso es `int16_t`. No cambia nada.
+- **`serp_segmento`:** dónde está el segmento `i`.
+- **`serp_avanzar`:** pone la cabeza nueva en (x, y). Si `come`, crece un segmento (`n` sube 1
+  y la cola se queda) y suma un punto; si no, la cola antigua deja de contar.
+
+#### 4.5.2 COMIDA · `comida.c/h`
+
+```c
+#include <stdint.h>
+
+#define SIN_COMIDA  255U   /* x = y = SIN_COMIDA: no hay comida */
+
+void comida_buscar(const uint8_t *occ, uint8_t ancho, uint8_t alto, uint32_t rnd,
+                   uint8_t *x, uint8_t *y);
+```
+- Sirve para un tablero de **cualquier tamaño**: `occ` son `ancho · alto` casillas guardadas
+  fila a fila (la casilla (x, y) es `occ[y · ancho + x]`), y `0` es una casilla libre. Así se
+  prueba con tableros pequeños.
+- Cuenta las casillas libres (`L`). Si `L = 0`, devuelve `SIN_COMIDA` en `x` y en `y`. Si no,
+  devuelve la casilla libre número `rnd % L` (empezando en 0), recorriendo el tablero fila a
+  fila (`y` de 0 a `alto - 1`) y, dentro de cada fila, de izquierda a derecha.
+- No cambia `occ`.
+
+#### 4.5.3 SNAKE · `snake.c/h`
+
+```c
+#include <stdint.h>
+#include "serpiente.h"
+#include "comida.h"
+
+#define TAB_ANCHO    32     /* casillas en horizontal: x = 0..31 (0 = izquierda) */
+#define TAB_ALTO     13     /* casillas en vertical:   y = 0..12 (0 = arriba)    */
+#define LONG_INICIO   3     /* segmentos al empezar la ronda                      */
+
+#if LMAX < TAB_ANCHO * TAB_ALTO
+#error "LMAX tiene que ser >= TAB_ANCHO * TAB_ALTO"
+#endif
+
 typedef struct {
   serp_t  s[2];                      /* s[0] = J1, s[1] = J2       */
   uint8_t occ[TAB_ALTO][TAB_ANCHO];  /* 0 = libre, 1 = J1, 2 = J2  */
-  uint8_t comida_x, comida_y;
+  uint8_t comida_x, comida_y;        /* o SIN_COMIDA               */
 } snake_t;
 
 typedef enum { RES_SIGUE, RES_GANA_J1, RES_GANA_J2, RES_EMPATE } res_t;
@@ -262,33 +316,32 @@ void  snake_girar(snake_t *g, uint8_t jug, int8_t giro);
 res_t snake_paso(snake_t *g, uint32_t rnd);
 void  snake_poner_comida(snake_t *g, uint32_t rnd);
 ```
-- **Cola circular:** el segmento `i` (0 = cabeza, `n-1` = cola) está en el índice
-  `(cab - i) & (LMAX - 1)`. Avanzar es `cab = (cab + 1) & (LMAX - 1)`, y no se mueve ningún dato.
+- Las serpientes solo se tocan con las funciones `serp_*`, y la comida se busca con
+  `comida_buscar`: `snake.c` no lee ni escribe `x[]`, `y[]` ni `cab` directamente.
 - **`occ`** siempre coincide con los segmentos de las dos serpientes. Sirve para saber si una
   casilla está libre sin recorrer las serpientes.
-- **`snake_reiniciar`:** lo pone todo a cero. J1 ocupa (3,3), (4,3) y (5,3), con la cabeza en
-  (5,3) y `dir = 0`. J2 ocupa (28,9), (27,9) y (26,9), con la cabeza en (26,9) y `dir = 2`, es
-  decir, simétrica a J1: (`TAB_ANCHO-1-x`, `TAB_ALTO-1-y`). No hay comida (`SIN_COMIDA`).
-- **`snake_girar`:** guarda el giro pendiente del jugador (`-1`, `0` o `+1`). Si llegan varios
-  antes del paso, vale el último. Con `0` se borra el pendiente.
+- **`snake_reiniciar`:** lo pone todo a cero. J1 es `serp_iniciar(&s[0], 5, 3, 0, LONG_INICIO)`,
+  que ocupa (5,3), (4,3) y (3,3). J2 es simétrica, con la cabeza en (`TAB_ANCHO-1-5`,
+  `TAB_ALTO-1-3`) = (26,9) y `dir = 2`, y ocupa (26,9), (27,9) y (28,9). Marca las 6 casillas
+  en `occ`. No hay comida (`SIN_COMIDA`).
+- **`snake_girar`:** `serp_girar` de la serpiente del jugador `jug`.
 - **`snake_paso`**, en este orden:
-  1. Cada serpiente aplica su giro pendiente (`dir = (dir + giro) & 3`) y lo pone a 0. Su
-     cabeza nueva es la casilla vecina en `dir`. Si esa casilla queda fuera del tablero, la
-     serpiente choca con la **pared**. Si es la comida, la serpiente **come**.
+  1. Cada serpiente aplica su giro pendiente (`serp_aplicar_giro`), y su cabeza nueva es
+     `serp_delante`. Si esa casilla queda fuera del tablero, la serpiente choca con la
+     **pared**. Si es la comida, la serpiente **come**.
   2. **Cuerpos:** una serpiente que no ha chocado con la pared choca si su cabeza nueva cae en
      una casilla ocupada, **salvo** que sea la **cola** de una serpiente que este paso ni come
      ni choca con la pared, porque esa cola se va a mover y la casilla queda libre. Vale igual
      para la propia cola que para la de la otra.
   3. **Cabeza con cabeza:** si las dos siguen vivas y su cabeza nueva es la misma casilla, chocan las dos.
   4. Una serpiente que choca **no se mueve**. Las que siguen vivas avanzan: primero se quitan
-     las colas de las que no comen y después se ponen todas las cabezas nuevas. La que come
-     crece un segmento (no quita su cola) y suma un punto.
+     de `occ` las colas de las que no comen, y después se ponen en `occ` todas las cabezas
+     nuevas y cada una hace `serp_avanzar` (con `come`), que crece y suma el punto si ha comido.
   5. Si alguien ha comido, `snake_poner_comida(g, rnd)`.
   6. Devuelve `RES_EMPATE` si han chocado las dos, `RES_GANA_J2` si solo J1,
      `RES_GANA_J1` si solo J2, y `RES_SIGUE` si no ha chocado ninguna.
-- **`snake_poner_comida`:** cuenta las casillas libres (`L`). Si `L = 0`, no hay comida. Si no,
-  la comida va a la casilla libre número `rnd % L` (empezando en 0), recorriendo el tablero
-  fila a fila (`y` de 0 a 12) y, dentro de cada fila, de izquierda a derecha (`x` de 0 a 31).
+- **`snake_poner_comida`:** `comida_buscar((const uint8_t *)g->occ, TAB_ANCHO, TAB_ALTO, rnd,
+  &g->comida_x, &g->comida_y)`.
 - Como `LMAX ≥ TAB_ANCHO · TAB_ALTO`, una serpiente siempre cabe en su cola circular.
 
 ### 4.6 PANTALLA (Iker) · `pantalla.c/h` · sin HAL
@@ -433,8 +486,8 @@ int16_t acel_leer(void);   /* aceleracion lateral cruda; negativa = inclinada a 
     return 0;
   }
   ```
-- Se ejecuta con `bash sim/run.sh <modulo>` (`snake`, `pantalla`, `inclinacion`, `antirrebote`,
-  `fsm` o `ili9488`). El script compila con `cc -std=c99 -Wall -Wextra -Werror`, así que **un aviso
+- Se ejecuta con `bash sim/run.sh <modulo>` (`serpiente`, `comida`, `snake`, `pantalla`,
+  `inclinacion`, `antirrebote`, `fsm` o `ili9488`). El script compila con `cc -std=c99 -Wall -Wextra -Werror`, así que **un aviso
   también es un fallo**. Hace falta un compilador de C: en Mac, `xcode-select --install`; en
   Windows, WSL con `sudo apt install gcc`.
 - **La pantalla en el ordenador:** `sim/stub/ili9488.h` sustituye a la cabecera de la librería
@@ -486,6 +539,10 @@ Se concretan al acabar la base, entre los tres:
 - **Lógica separada de la HAL.** Toda la lógica (`snake`, `fsm`, `antirrebote`, `inclinacion` y el
   dibujo de `pantalla`) es C puro, para probarla en el ordenador como los testbenches del VHDL.
   En la placa solo quedan por probar los drivers y el bucle del juego.
+- **La lógica del Snake en tres módulos.** Como los bloques del VHDL: `serpiente` (una
+  serpiente, sin saber nada del tablero), `comida` (con el tamaño del tablero como parámetro) y
+  `snake`, que las junta y decide cada paso. Cada uno tiene su prueba. La de la comida usa
+  tableros pequeños, en los que se ve a mano cuál es la casilla buena.
 - **Cola circular.** Avanzar es mover el índice de la cabeza, sin copiar el cuerpo. La matriz
   `occ` dice en O(1) si una casilla está ocupada.
 - **Cola que se libera.** Se puede entrar en la casilla de una cola en el mismo paso en que

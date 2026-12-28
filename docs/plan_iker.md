@@ -38,8 +38,9 @@ el proyecto base), créalas tú.
 - `pantalla.c` e `inclinacion.c` no usan la HAL. `pantalla.c` solo incluye `<stdio.h>`,
   `<string.h>`, `"pantalla.h"` e `"ili9488.h"`, y solo llama a las cuatro funciones `ILI9488_*`
   de la sección 4.6 del diseño.
-- `pantalla` usa los tipos de `snake.h`, de Paula (su tarea 1). Si todavía no está en `main`,
-  cópialo de la sección 4.5 del diseño **solo para probar y no lo subas**.
+- `pantalla` usa los tipos de `snake.h`, de Paula (su tarea 3), que incluye `serpiente.h` y
+  `comida.h` (sus tareas 1 y 2). Si todavía no están en `main`, copia las tres cabeceras de la
+  sección 4.5 del diseño **solo para probar y no las subas**.
 - De la librería de afiskon solo se cambia lo que dice la tarea 1. Su licencia (MIT) va con ella,
   y se dice de dónde sale en el comentario de arriba de `ili9488.c`.
 - Los píxeles van en `fake_pix[y][x]`: primero la fila y después la columna.

@@ -4,7 +4,7 @@
 |---|---|---|
 | Erick Mollinedo Lara | `docs/plan_erick.md` | proyecto base (`Snake/` generado por CubeIDE, `main.c`), `antirrebote`, `entradas`, `fsm`, `juego` |
 | Iker Muñoz Arriero | `docs/plan_iker.md` | `pantalla`, librería `ili9488`/`fonts`, `inclinacion`, `acel`, `sim/stub/`, `sim/hal/`, `sim/fake_ili9488.c` |
-| Paula Verdejo Rodríguez | `docs/plan_paula.md` | `snake` |
+| Paula Verdejo Rodríguez | `docs/plan_paula.md` | `serpiente`, `comida` y `snake` |
 
 ## El contrato
 
@@ -28,7 +28,7 @@
 - Se sigue el estilo de las prácticas: HAL de ST, una pareja `.c/.h` por módulo y máquinas de
   estados con `switch` en el bucle principal, como en la P4.
 - Los comentarios van en castellano y **sin tildes** dentro de los `.c` y los `.h`.
-- Los módulos sin HAL (`snake`, `pantalla`, `inclinacion`, `antirrebote` y `fsm`) no pueden incluir
+- Los módulos sin HAL (`serpiente`, `comida`, `snake`, `pantalla`, `inclinacion`, `antirrebote` y `fsm`) no pueden incluir
   `main.h` ni nada de la HAL. Si no, no se pueden probar en el ordenador.
 - Cada módulo sin HAL tiene su prueba en `sim/test_<modulo>.c`, con la macro `CHECK` y un
   `printf("<MODULO>: todas las pruebas OK\n")` al final (plantilla en `docs/diseno.md`, sección 5).
