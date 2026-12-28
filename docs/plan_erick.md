@@ -161,7 +161,7 @@ git pull --rebase && git push
   probar y no las subas**.
 - Produce: `fsm_t` y sus funciones, que usa `juego.c` (tarea 3).
 
-- [ ] **Paso 1: escribir la prueba `test_fsm`**
+- [x] **Paso 1: escribir la prueba `test_fsm`**
 
 El estado se escribe como (estado, victorias J1-J2). Casos, en este orden:
 - `init`: (ESPERA, 0-0) y `ultimo = RES_SIGUE`.
@@ -179,17 +179,17 @@ El estado se escribe como (estado, victorias J1-J2). Casos, en este orden:
 - `gana_j2`: tres rondas, J2, J1 y J2 (inicio, resultado y fin) → después del tercer resultado,
   (FIN_RONDA, 1-2); fin → (FIN_PARTIDA, 1-2).
 
-- [ ] **Paso 2: escribir `fsm.c`**
+- [x] **Paso 2: escribir `fsm.c`**
 
 Usa la cabecera y la tabla de la sección 4.3. Cada función mira el estado actual con un `switch`
 (o un `if`), y no hace nada si el evento no toca en ese estado.
 
-- [ ] **Paso 3: ejecutarla y ver que pasa**
+- [x] **Paso 3: ejecutarla y ver que pasa**
 
 Ejecuta: `bash sim/run.sh fsm`
 Resultado esperado: `FSM: todas las pruebas OK`.
 
-- [ ] **Paso 4: commit**
+- [x] **Paso 4: commit**
 
 ```bash
 git add Snake/Core/Inc/fsm.h Snake/Core/Src/fsm.c sim/test_fsm.c
