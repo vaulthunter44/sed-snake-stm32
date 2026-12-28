@@ -14,9 +14,9 @@ El plan de cada uno está en `docs/plan_erick.md`, `docs/plan_iker.md` y `docs/p
 
 ## 1. Qué hace el juego
 
-- Se juega en una **pantalla TFT a color de 2,8"** (320 × 240 píxeles en horizontal,
-  controlador ILI9341, por SPI). Arriba va el **marcador**, en el centro el **tablero**, de
-  32 × 13 casillas de 10 × 10 píxeles, y abajo una zona para los **carteles**.
+- Se juega en una **pantalla TFT a color de 4"** (480 × 320 píxeles en horizontal,
+  controlador ILI9488, por SPI). Arriba va el **marcador**, en el centro el **tablero**, de
+  32 × 13 casillas de 15 × 15 píxeles, y abajo una zona para los **carteles**.
 - Hay dos serpientes que avanzan **a la vez**, un paso en cada periodo del juego (200 ms).
   J1 empieza a la izquierda mirando a la derecha, y J2 a la derecha mirando a la izquierda.
 - Cada jugador tiene **dos botones**: girar a la izquierda y girar a la derecha, respecto a la
@@ -31,15 +31,15 @@ El plan de cada uno está en `docs/plan_erick.md`, `docs/plan_iker.md` y `docs/p
 - El **botón azul** (B1) empieza cada ronda. El botón negro (RESET) reinicia todo.
 
 ```
- y = 0..27     J1 03            1-0            J2 01    <- marcador (Font_11x18)
- y = 28..29   ═══════════════════════════════════════   <- línea blanca (pared de arriba)
- y = 34..163   ■■□                    ■                 <- tablero: 32 x 13 casillas
-                              ■■■□                         de 10 x 10 píxeles
- y = 166..167 ═══════════════════════════════════════   <- línea blanca (pared de abajo)
- y = 172..239            PULSA EL AZUL                  <- carteles (Font_16x26)
+ y = 0..37     J1 03            1-0            J2 01    <- marcador (Font_16x26)
+ y = 38..39   ═══════════════════════════════════════   <- línea blanca (pared de arriba)
+ y = 42..236   ■■□                    ■                 <- tablero: 32 x 13 casillas
+                              ■■■□                         de 15 x 15 píxeles
+ y = 239..240 ═══════════════════════════════════════   <- línea blanca (pared de abajo)
+ y = 244..319            PULSA EL AZUL                  <- carteles (Font_16x26)
 ```
 
-Cada casilla ocupada es un cuadrado de 8 × 8 píxeles de su color (queda un píxel libre
+Cada casilla ocupada es un cuadrado de 13 × 13 píxeles de su color (queda un píxel libre
 alrededor para que se distingan): **J1 verde**, **J2 cian**, las **cabezas blancas** y la
 **comida roja**.
 
@@ -54,8 +54,10 @@ alrededor para que se distingan): **J1 verde**, **J2 cian**, las **cabezas blanc
   `juego.c` incluye las dos.
 - **Módulos sin HAL:** `snake`, `pantalla`, `inclinacion`, `antirrebote` y `fsm` **no incluyen
   `main.h` ni nada de la HAL**. Así se prueban en el ordenador con `bash sim/run.sh <modulo>`
-  (sección 5). La `pantalla` solo llama a las funciones `ILI9341_*` de la sección 4.6.
+  (sección 5). La `pantalla` solo llama a las funciones `ILI9488_*` de la sección 4.6.
 - **Módulos con HAL:** `entradas`, `acel` y `juego`. Se prueban en la placa.
+  La librería de la pantalla (`ili9488`) también usa la HAL, pero se prueba en el ordenador con
+  una HAL falsa (sección 5).
 - **Coordenadas del tablero:** `x` de 0 a 31 (0 = izquierda) e `y` de 0 a 12 (0 = arriba).
 - **Direcciones:** `0` = este (x+1), `1` = sur (y+1), `2` = oeste (x-1) y `3` = norte (y-1).
   **Giro:** `-1` = izquierda (`dir - 1`), `+1` = derecha (`dir + 1`), siempre módulo 4.
@@ -83,7 +85,7 @@ alrededor para que se distingan): **J1 verde**, **J2 cian**, las **cabezas blanc
                                               SNAKE      FSM ──► LEDs PD12..PD15
                                                 │         │
                                                 ▼         ▼
-                                              PANTALLA ─SPI2─► TFT ILI9341
+                                              PANTALLA ─SPI2─► TFT ILI9488
 ```
 
 | Dato | Sale de | Entra en |
@@ -133,7 +135,7 @@ en `main.h` las constantes `<ETIQUETA>_Pin` y `<ETIQUETA>_GPIO_Port`, que usan l
 - En `Core/Inc/stm32f4xx_hal_conf.h`, `HSE_VALUE` tiene que valer `8000000` (en la P4 salía 25 MHz
   y todos los tiempos iban mal).
 - Nombres que el proyecto base **no** puede usar, porque son de los módulos:
-  `snake`, `pantalla`, `ili9341`, `fonts`, `inclinacion`, `acel`, `antirrebote`, `entradas`, `fsm` y `juego`.
+  `snake`, `pantalla`, `ili9488`, `fonts`, `inclinacion`, `acel`, `antirrebote`, `entradas`, `fsm` y `juego`.
 
 ### 4.1 ANTIRREBOTE (Erick) · `antirrebote.c/h` · sin HAL
 
@@ -295,9 +297,9 @@ void  snake_poner_comida(snake_t *g, uint32_t rnd);
 #include <stdint.h>
 #include "snake.h"
 
-#define CELDA        10     /* pixeles de lado de una casilla           */
-#define TAB_Y0       34     /* fila de pixeles donde empieza el tablero  */
-#define CARTEL_Y0   172     /* fila donde empieza la zona de carteles    */
+#define CELDA        15     /* pixeles de lado de una casilla           */
+#define TAB_Y0       42     /* fila de pixeles donde empieza el tablero  */
+#define CARTEL_Y0   244     /* fila donde empieza la zona de carteles    */
 
 #define COLOR_FONDO   0x0000  /* colores en RGB565: negro    */
 #define COLOR_LINEA   0xFFFF  /* blanco                      */
@@ -322,44 +324,50 @@ typedef struct {
 void pantalla_init(void);
 void pantalla_dibujar(const snake_t *g, const pantalla_info_t *info);
 ```
-- Usa la librería **ILI9341 de afiskon** (`github.com/afiskon/stm32-ili9341`, licencia MIT):
-  `ili9341.c/h` y `fonts.c/h`. En `ili9341.h` solo se cambia el bloque *Redefine if
-  necessary* (`hspi2`, los pines PD10, PD8 y PD9 y la orientación horizontal de 320 × 240), y
-  se añade `#include "main.h"` para que la cabecera tenga los tipos de la HAL.
-- `pantalla.c` **solo** puede llamar a `ILI9341_Init`, `ILI9341_FillScreen`,
-  `ILI9341_FillRectangle` y `ILI9341_WriteString` (con `Font_11x18` y `Font_16x26`).
+- Usa la librería **ILI9341 de afiskon** (`github.com/afiskon/stm32-ili9341`, licencia MIT)
+  **adaptada al ILI9488**: `ili9488.c/h` y `fonts.c/h` (las fuentes, sin cambios). La adapta
+  Iker en su tarea 1, y su plan dice exactamente qué cambia:
+  - Las funciones pasan a llamarse `ILI9488_*`, con los mismos parámetros.
+  - Otra secuencia de arranque, la del ILI9488.
+  - Colores de **18 bits**: por SPI el ILI9488 no acepta los de 16, así que cada píxel son
+    3 bytes. Los colores se siguen dando en RGB565 (`uint16_t`) y la librería los convierte al enviarlos.
+  - `FillRectangle` envía una fila entera de una vez en vez de píxel a píxel.
+  - `ili9488.h` incluye `stm32f4xx_hal.h` y usa `hspi2`, los pines PD10 (RESET), PD8 (CS) y
+    PD9 (DC) y la orientación horizontal de 480 × 320.
+- `pantalla.c` **solo** puede llamar a `ILI9488_Init`, `ILI9488_FillScreen`,
+  `ILI9488_FillRectangle` y `ILI9488_WriteString` (con `Font_16x26`).
 - **Dibujo incremental.** No cabe una imagen entera en la RAM (sección 7), así que `pantalla.c`
   recuerda **qué ha pintado** (el contenido de cada casilla, los tres textos del marcador y el
   cartel) y en cada llamada solo envía lo que ha cambiado. Si nada ha cambiado, no llama a la librería.
-- **`pantalla_init`:** `ILI9341_Init()`, `ILI9341_FillScreen(COLOR_FONDO)` y las dos líneas
-  blancas: `FillRectangle(0, 28, 320, 2)` y `FillRectangle(0, 166, 320, 2)`. Después olvida
+- **`pantalla_init`:** `ILI9488_Init()`, `ILI9488_FillScreen(COLOR_FONDO)` y las dos líneas
+  blancas: `FillRectangle(0, 38, 480, 2)` y `FillRectangle(0, 239, 480, 2)`. Después olvida
   lo pintado: todas las casillas vacías, ningún texto del marcador y ningún cartel.
 - **`pantalla_dibujar`**, en este orden:
   1. **Casillas.** El contenido de la casilla (x, y) es: vacía si `tablero_visible = 0`; si no,
      **cabeza** si es la cabeza de la serpiente que la ocupa (el segmento 0), **J1** o **J2**
      según `occ`, **comida** si es la comida y `comida_visible`, y vacía en otro caso. Cada
      casilla cuyo contenido ha cambiado se pinta con **un solo**
-     `ILI9341_FillRectangle(CELDA·x + 1, TAB_Y0 + CELDA·y + 1, 8, 8, color)`, con
+     `ILI9488_FillRectangle(CELDA·x + 1, TAB_Y0 + CELDA·y + 1, 13, 13, color)`, con
      `COLOR_FONDO`, `COLOR_J1`, `COLOR_J2`, `COLOR_CABEZA` o `COLOR_COMIDA`.
-  2. **Marcador**, con `Font_11x18` en `y = 4` y fondo `COLOR_FONDO`. Son tres textos, y cada
+  2. **Marcador**, con `Font_16x26` en `y = 6` y fondo `COLOR_FONDO`. Son tres textos, y cada
      uno se escribe solo si ha cambiado desde la última vez:
 
      | Texto | x | Color |
      |---|---|---|
-     | `"J1 %02u"` con los puntos de J1 (como mucho 99) | 4 | `COLOR_J1` |
-     | `"%u-%u"` con las victorias de J1 y J2 | 144 | `COLOR_LINEA` |
-     | `"J2 %02u"` con los puntos de J2 (como mucho 99) | 261 | `COLOR_J2` |
+     | `"J1 %02u"` con los puntos de J1 (como mucho 99) | 8 | `COLOR_J1` |
+     | `"%u-%u"` con las victorias de J1 y J2 | 216 | `COLOR_LINEA` |
+     | `"J2 %02u"` con los puntos de J2 (como mucho 99) | 392 | `COLOR_J2` |
 
   3. **Cartel**, solo si `mensaje` ha cambiado desde la última vez:
-     `FillRectangle(0, CARTEL_Y0, 320, 68, COLOR_FONDO)` y, si no es `MSG_NINGUNO`, el texto
-     con `Font_16x26`, `COLOR_CARTEL` y fondo `COLOR_FONDO` en `(160 - (largo · 16) / 2, 190)`:
+     `FillRectangle(0, CARTEL_Y0, 480, 76, COLOR_FONDO)` y, si no es `MSG_NINGUNO`, el texto
+     con `Font_16x26`, `COLOR_CARTEL` y fondo `COLOR_FONDO` en `(240 - (largo · 16) / 2, 269)`:
 
      | `mensaje` | Texto | x |
      |---|---|---|
-     | `MSG_PULSA` | `PULSA EL AZUL` | 56 |
-     | `MSG_GANA_J1` / `MSG_GANA_J2` | `GANA J1` / `GANA J2` | 104 |
-     | `MSG_EMPATE` | `EMPATE` | 112 |
-     | `MSG_CAMPEON_J1` / `MSG_CAMPEON_J2` | `CAMPEON: J1` / `CAMPEON: J2` | 72 |
+     | `MSG_PULSA` | `PULSA EL AZUL` | 136 |
+     | `MSG_GANA_J1` / `MSG_GANA_J2` | `GANA J1` / `GANA J2` | 184 |
+     | `MSG_EMPATE` | `EMPATE` | 192 |
+     | `MSG_CAMPEON_J1` / `MSG_CAMPEON_J2` | `CAMPEON: J1` / `CAMPEON: J2` | 152 |
 
   El cartel va debajo del tablero, así que nunca tapa casillas.
 
@@ -425,15 +433,20 @@ int16_t acel_leer(void);   /* aceleracion lateral cruda; negativa = inclinada a 
     return 0;
   }
   ```
-- Se ejecuta con `bash sim/run.sh <modulo>` (`snake`, `pantalla`, `inclinacion`, `antirrebote`
-  o `fsm`). El script compila con `cc -std=c99 -Wall -Wextra -Werror`, así que **un aviso
+- Se ejecuta con `bash sim/run.sh <modulo>` (`snake`, `pantalla`, `inclinacion`, `antirrebote`,
+  `fsm` o `ili9488`). El script compila con `cc -std=c99 -Wall -Wextra -Werror`, así que **un aviso
   también es un fallo**. Hace falta un compilador de C: en Mac, `xcode-select --install`; en
   Windows, WSL con `sudo apt install gcc`.
-- **La pantalla en el ordenador:** `sim/stub/ili9341.h` sustituye a la cabecera de la librería
-  (el script busca primero en `sim/stub`), y `sim/fake_ili9341.c` hace de pantalla falsa: guarda
-  los píxeles en `fake_pix[240][320]`, apunta cada texto con su posición y su color, y cuenta
+- **La pantalla en el ordenador:** `sim/stub/ili9488.h` sustituye a la cabecera de la librería
+  (el script busca primero en `sim/stub`), y `sim/fake_ili9488.c` hace de pantalla falsa: guarda
+  los píxeles en `fake_pix[320][480]`, apunta cada texto con su posición y su color, y cuenta
   los rectángulos, para comprobar que solo se dibuja lo que cambia. La prueba también compila el
-  `fonts.c` de la librería, que no usa la HAL. Los dos ficheros los hace Iker (su plan, tarea 1).
+  `fonts.c` de la librería, que no usa la HAL. Los dos ficheros los hace Iker (su plan, tarea 2).
+- **La librería de la pantalla en el ordenador:** usa la HAL, pero solo para mover tres pines y
+  enviar bytes por el SPI. `sim/hal/` tiene una HAL falsa (`stm32f4xx_hal.h` y `hal_falsa.c`)
+  que apunta cada byte enviado y si iba como comando o como dato. Así `bash sim/run.sh ili9488`
+  comprueba la secuencia de arranque, la conversión de los colores a 3 bytes y el recorte antes
+  de tener la pantalla. La hace Iker (su plan, tarea 1).
 - **Con HAL, en la placa:** `entradas`, `acel` y `juego`. Cada plan dice qué hay que ver en la
   placa. Para mirar variables mientras corre el programa se usan las *Live Expressions* del
   depurador, como en las prácticas.
@@ -451,17 +464,25 @@ Se concretan al acabar la base, entre los tres:
 - **Placa.** La propuesta decía STM32F411E-DISCO con giroscopio, pero en el laboratorio
   tenemos la **STM32F407G-DISC1**, que en su lugar tiene un **acelerómetro** (LIS3DSH) en el
   mismo SPI1 y con el mismo CS (PE3). El J1 gira **inclinando** la placa en vez de girándola.
-- **Pantalla.** Una **TFT de 2,8" a color** (ILI9341): los dos jugadores se distinguen por el
-  color y se ve bien en la presentación. Se valoraron la OLED SSD1306 de los ejemplos de clase
-  (tiene librería, pero es pequeña y de un solo color) y una matriz de LEDs (se descartó porque
-  queríamos una pantalla de verdad, con texto). Como en clase no hay librería para la ILI9341,
-  se usa una conocida para STM32 con HAL (afiskon, licencia MIT).
+- **Pantalla.** Una **TFT de 4" a color** (ILI9488, 480 × 320): los dos jugadores se distinguen
+  por el color y se ve bien en la presentación. Se valoraron la OLED SSD1306 de los ejemplos de
+  clase (tiene librería, pero es pequeña y de un solo color), la TFT de 2,8" con ILI9341 (más
+  pequeña, aunque con una librería que sirve tal cual) y una matriz de LEDs (se descartó porque
+  queríamos una pantalla de verdad, con texto). Se usa el **módulo** con los 14 pines a
+  2,54 mm, no el panel suelto con conector de cinta, que habría que soldar.
+- **Librería adaptada.** En clase no hay librería para el ILI9488. Se parte de una conocida para
+  STM32 con HAL, la del ILI9341 de afiskon (licencia MIT), y se adapta. Los dos controladores
+  usan casi los mismos comandos; cambian la secuencia de arranque y el formato del color. Por SPI
+  el ILI9488 solo acepta **18 bits por píxel** (3 bytes), así que la pantalla sigue trabajando en
+  RGB565 y la librería convierte cada color al enviarlo. Como la librería usa la HAL, se prueba
+  con una HAL falsa que apunta los bytes enviados (sección 5).
 - **SPI2 para la pantalla.** SPI1 ya lo usa el acelerómetro. Con un bus para cada uno, ninguno
   tiene que esperar al otro y cada bus va a su velocidad.
-- **Dibujo incremental.** Una imagen entera de 320 × 240 a 16 bits ocupa 150 KB y no cabe en
-  los 128 KB de RAM de la F407, y enviarla entera tarda más que un paso del juego. Por eso la
-  pantalla recuerda qué ha pintado y solo envía lo que cambia: en un paso normal, unas pocas
-  casillas (las cabezas nuevas, las colas que se van y la comida).
+- **Dibujo incremental.** Una imagen entera de 480 × 320 a 3 bytes por píxel ocupa 450 KB y no
+  cabe en los 128 KB de RAM de la F407. Además, enviarla entera por el SPI a 10,5 MHz tarda unos
+  0,35 s, más que un paso del juego (200 ms). Por eso la pantalla recuerda qué ha pintado y
+  solo envía lo que cambia: en un paso normal, unas pocas casillas (las cabezas nuevas, las
+  colas que se van y la comida).
 - **Lógica separada de la HAL.** Toda la lógica (`snake`, `fsm`, `antirrebote`, `inclinacion` y el
   dibujo de `pantalla`) es C puro, para probarla en el ordenador como los testbenches del VHDL.
   En la placa solo quedan por probar los drivers y el bucle del juego.

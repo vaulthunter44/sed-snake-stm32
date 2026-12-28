@@ -214,7 +214,7 @@ Empieza cuando estén en `main` los módulos de Paula (`snake`) y de Iker (`pant
 - [ ] **Paso 1: escribir `juego.c`** siguiendo la sección 4.4:
   - `temporizador_ms(ms)` con TIM3 monoestable (10 ticks por ms) y `flag_timeout` desde
     `HAL_TIM_PeriodElapsedCallback`, como en la P4.
-  - Arranque: TIM2 en marcha, `pantalla_init` (tarda un poco más de un segundo), `acel_init` (si da 0, el J1 solo usa botones),
+  - Arranque: TIM2 en marcha, `pantalla_init` (tarda menos de un segundo), `acel_init` (si da 0, el J1 solo usa botones),
     `inclinacion_init(&det, ACEL_UMBRAL_ALTO, ACEL_UMBRAL_BAJO)`, `entradas_init`, `fsm_init` y entrar en ESPERA.
   - Bucle con un `switch` sobre `f.estado`:
     - ESPERA: si `entradas_coger_inicio()`, la semilla `srand` con el contador de TIM2 (solo la

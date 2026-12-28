@@ -3,7 +3,7 @@
 | Persona | Plan | Ficheros que le tocan |
 |---|---|---|
 | Erick Mollinedo Lara | `docs/plan_erick.md` | proyecto base (`Snake/` generado por CubeIDE, `main.c`), `antirrebote`, `entradas`, `fsm`, `juego` |
-| Iker Muñoz Arriero | `docs/plan_iker.md` | `pantalla`, librería `ili9341`/`fonts`, `inclinacion`, `acel`, `sim/stub/`, `sim/fake_ili9341.c` |
+| Iker Muñoz Arriero | `docs/plan_iker.md` | `pantalla`, librería `ili9488`/`fonts`, `inclinacion`, `acel`, `sim/stub/`, `sim/hal/`, `sim/fake_ili9488.c` |
 | Paula Verdejo Rodríguez | `docs/plan_paula.md` | `snake` |
 
 ## El contrato
