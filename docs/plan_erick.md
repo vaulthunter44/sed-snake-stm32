@@ -81,7 +81,7 @@ Se hace a mano en STM32CubeIDE (en el laboratorio o en un ordenador que lo tenga
   workspace (*Delete*, marcando *Delete project contents on disk* solo si ya está copiado) e
   impórtalo desde el repo con *File → Import → Existing Projects into Workspace*, **sin**
   marcar *Copy projects into workspace*. Compila otra vez desde ahí.
-- [ ] **Paso 6: commit**
+- [x] **Paso 6: commit**
 
 ```bash
 git add Snake
