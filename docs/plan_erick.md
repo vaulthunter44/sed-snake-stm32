@@ -128,7 +128,7 @@ git commit -m "Añade el antirrebote por software con su prueba"
 git pull --rebase && git push
 ```
 
-- [ ] **Paso 5: escribir `entradas.c`** con la cabecera de la sección 4.2. Usa una tabla de
+- [x] **Paso 5: escribir `entradas.c`** con la cabecera de la sección 4.2. Usa una tabla de
   botones `{pin, jugador, giro}` y un `antirrebote_t` por botón, para no repetir código.
   `HAL_GPIO_EXTI_Callback` mira qué pin ha saltado, pasa por su antirrebote y guarda el giro o
   el inicio en variables `volatile`. Las funciones `entradas_coger_*` los leen y borran con las
@@ -140,7 +140,7 @@ git pull --rebase && git push
   **una sola vez** (sin rebotes), aunque se mantenga pulsado, y el azul no hace nada al soltarlo.
   Después, deja `main.c` como estaba.
 
-- [ ] **Paso 7: commit**
+- [x] **Paso 7: commit**
 
 ```bash
 git add Snake/Core/Inc/entradas.h Snake/Core/Src/entradas.c
